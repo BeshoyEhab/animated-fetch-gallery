@@ -1,0 +1,42 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "animated-fetch-gallery"
+version = "0.1.0"
+description = "Mugs with language logos, spinning OS logos, Asteroids and Pac-Man for animated-fetch"
+requires-python = ">=3.11"
+dependencies = ["animated-fetch>=0.1"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "Pillow>=10"]
+
+[tool.setuptools.packages.find]
+include = ["fetch_gallery*"]
+
+# animated-fetch discovers everything below automatically once this package is installed.
+[project.entry-points."animated_fetch.logos"]
+javascript = "fetch_gallery.logos:javascript"
+typescript = "fetch_gallery.logos:typescript"
+rust = "fetch_gallery.logos:rust"
+go = "fetch_gallery.logos:go"
+arch = "fetch_gallery.logos:arch"
+windows = "fetch_gallery.logos:windows"
+apple = "fetch_gallery.logos:apple"
+
+[project.entry-points."animated_fetch.scenes"]
+mug-python = "fetch_gallery.mugs:mug_python"
+mug-rust = "fetch_gallery.mugs:mug_rust"
+mug-javascript = "fetch_gallery.mugs:mug_javascript"
+mug-typescript = "fetch_gallery.mugs:mug_typescript"
+mug-go = "fetch_gallery.mugs:mug_go"
+os-arch = "fetch_gallery.os_logos:os_arch"
+os-windows = "fetch_gallery.os_logos:os_windows"
+os-apple = "fetch_gallery.os_logos:os_apple"
+asteroids = "fetch_gallery.asteroids:asteroids"
+pacman = "fetch_gallery.pacman:pacman"
+comet = "fetch_gallery.comet:comet"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

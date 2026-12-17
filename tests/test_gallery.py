@@ -1,0 +1,463 @@
+import pytest
+
+from animated_fetch.canvas import Bitmap, Canvas
+from animated_fetch.frame import Size, visible_width
+from animated_fetch.logos import available_logos, get_logo
+from animated_fetch.panels.scene import ScenePanel
+from animated_fetch.scene import available_scenes, make_scene
+
+NEW_SCENES = ["mug-python", "mug-rust", "mug-javascript", "mug-typescript", "mug-go",
+              "os-arch", "os-windows", "os-apple", "asteroids", "pacman", "comet"]
+
+
+def test_entry_points_register_everything():
+    assert set(NEW_SCENES) <= set(available_scenes())
+    assert {"rust", "javascript", "typescript", "go", "arch", "windows", "apple"} <= set(available_logos())
+
+
+@pytest.mark.parametrize("name", ["rust", "javascript", "typescript", "go", "arch", "windows", "apple"])
+def test_logos_have_pixels_and_transparency(name):
+    bmp = get_logo(name)
+    flat = [c for row in bmp.rows for c in row]
+    assert 0.1 < sum(c is not None for c in flat) / len(flat) < 0.95
+
+
+@pytest.mark.parametrize("name", NEW_SCENES)
+@pytest.mark.parametrize("cols,rows", [(24, 10), (80, 30), (160, 60)])
+def test_every_scene_renders_at_any_size(name, cols, rows):
+    panel = ScenePanel(name, eggs=False, max_scale=None, color="truecolor", seed=1)
+    panel.preferred_size(Size(cols, rows))
+    for t in (0.0, 1.3, 4.0):
+        frame = panel.render(Size(cols, rows), type("C", (), {"elapsed": t, "tick": 0, "fps": 10})())
+        assert len(frame.lines) == rows and all(visible_width(l) == cols for l in frame.lines)
+
+
+@pytest.mark.parametrize("name", ["asteroids", "pacman", "os-arch", "mug-rust"])
+def test_long_run_is_stable(name):
+    scene = make_scene(name, seed=7)
+    cv = Canvas(120, 80, scene.width, scene.height)
+    for t in range(1, 1500):                      # 2.5 minutes of simulated time
+        scene.step(t)
+        if t % 50 == 0:
+            scene.draw(cv, t)
+
+
+def test_asteroids_shoots_splits_and_starts_new_waves():
+    scene = make_scene("asteroids", seed=2)
+    sizes, waves = set(), 0
+    for t in range(1, 2500):
+        was_empty = not scene.rocks
+        scene.step(t)
+        sizes |= {k["size"] for k in scene.rocks}
+        waves += was_empty and bool(scene.rocks)
+    assert sizes >= {1, 2, 3} and waves >= 1
+    assert all(0 <= k["x"] < scene.width and 0 <= k["y"] < scene.height for k in scene.rocks)
+
+
+def test_pacman_cycle_eats_dots_then_ghosts_then_resets():
+    scene = make_scene("pacman")
+    phases, min_dots, resets, last_x = set(), 99, 0, scene.x
+    for t in range(1, 600):
+        scene.step(t)
+        phases.add(scene.phase)
+        min_dots = min(min_dots, len(scene.dots))
+        resets += scene.x > last_x + 20 or (scene.phase == "chase" and last_x < 0 and scene.x > 60)
+        last_x = scene.x
+    assert phases == {"chase", "feast"} and min_dots == 0
+    assert any(g["state"] == "eaten" for g in scene.ghosts) or scene.phase == "chase"
+
+
+def test_pacman_ghosts_all_eaten_before_exit():
+    scene = make_scene("pacman")
+    seen_eaten = 0
+    for t in range(1, 400):
+        scene.step(t)
+        if scene.phase == "feast":
+            seen_eaten = max(seen_eaten, sum(g["state"] == "eaten" for g in scene.ghosts))
+    assert seen_eaten == 4
+
+
+def test_os_logo_spins_and_flips():
+    scene = make_scene("os-arch")
+    widths = []
+    for t in range(0, 60, 3):
+        cv = Canvas(40, 40, 40, 40)
+        scene.draw(cv, t)
+        widths.append(sum(c is not None for c in cv.rows[16]))
+    assert max(widths) > 3 * min(widths) + 1
+
+
+def test_pacman_ghosts_never_overlap_in_the_train():
+    scene = make_scene("pacman")
+    body_radius = scene.R * 0.95
+    for t in range(1, 180):
+        scene.step(t)
+        if scene.phase == "chase":
+            xs = [scene.x] + [g["x"] for g in scene.ghosts]
+            gaps = [scene.R + body_radius] + [2 * body_radius] * 3
+            for left, right, need in zip(xs, xs[1:], gaps):
+                assert right - left >= need, (t, xs)
+        else:
+            xs = [g["x"] for g in scene.ghosts if g["state"] == "scared"]
+            for left, right in zip(xs, xs[1:]):
+                assert right - left >= 2 * body_radius, (t, xs)
+
+
+def test_pacman_dots_are_eaten_when_the_mouth_reaches_them():
+    scene = make_scene("pacman")
+    for t in range(1, 73):
+        scene.step(t)
+        if scene.phase != "chase":
+            break
+        assert all(abs(d - scene.x) >= scene.R - 1e-9 for d in scene.dots), (t, scene.x, scene.dots)
+
+
+def test_pacman_ghosts_and_score_popups_stay_inside_the_maze():
+    scene = make_scene("pacman")
+    body_radius = scene.R * 0.95
+    for t in range(1, 180):
+        scene.step(t)
+        if scene.phase == "feast":
+            for g in scene.ghosts:
+                if g["state"] == "scared":
+                    assert body_radius <= g["x"] <= scene.width - body_radius, (t, g)
+        for p in scene.popups:
+            half = len(p["text"]) * 3 * 0.6 / 2
+            assert half <= p["x"] <= scene.width - half, (t, p)
+
+
+def test_pacman_ghosts_have_no_black_blobs_and_scalloped_bottom():
+    scene = make_scene("pacman")
+    for state in ("run", "scared"):
+        scene.ghosts[0]["state"] = state
+        scene.ghosts[0]["x"] = 30
+        cv = Canvas(128, 40, scene.width, scene.height)
+        scene._ghost(cv, scene.ghosts[0])
+        colors = {c for row in cv.rows for c in row if c is not None}
+        assert (0, 0, 0) not in colors, (state, colors)
+        xs = [i for j, row in enumerate(cv.rows) for i, c in enumerate(row) if c is not None]
+        ys = [j for j, row in enumerate(cv.rows) for c in row if c is not None]
+        assert xs and ys
+        # the lowest body row must not be a solid rectangle: feet are scalloped
+        bottom = max(ys)
+        bottom_row = [c for c in cv.rows[bottom] if c is not None]
+        assert len(bottom_row) < max(xs) - min(xs) + 1
+
+
+def test_pacman_eaten_ghost_leaves_only_short_lived_eyes():
+    scene = make_scene("pacman")
+    while not any(g["state"] == "eaten" for g in scene.ghosts):
+        scene.step(scene.t + 1)
+    t_eat = scene.t
+    cv = Canvas(128, 40, scene.width, scene.height)
+    scene.draw(cv, t_eat)
+    white = sum(1 for row in cv.rows for c in row if c == (255, 255, 255))
+    assert white > 0, "eaten ghost should leave eye pixels"
+    # no solid old ghost body colours should remain once it is eaten
+    body = {c for row in cv.rows for c in row if c is not None}
+    assert (255, 40, 40) not in body or any(g["state"] == "run" for g in scene.ghosts)
+    # eyes vanish after a few ticks (unless another ghost is eaten in the meantime)
+    for _ in range(8):
+        scene.step(scene.t + 1)
+    if sum(g["state"] == "eaten" for g in scene.ghosts) == 1:
+        later = Canvas(128, 40, scene.width, scene.height)
+        scene.draw(later, scene.t)
+        assert all(c != (255, 255, 255) for row in later.rows for c in row)
+
+
+def test_pacman_fleeing_ghosts_keep_clear_of_the_right_edge():
+    scene = make_scene("pacman")
+    body_radius = scene.R * 0.95
+    for t in range(1, 180):
+        scene.step(t)
+        if scene.phase == "feast":
+            for g in scene.ghosts:
+                if g["state"] == "scared":
+                    assert g["x"] <= scene.width - body_radius - 1.0, (t, g)
+
+
+def _components(cv):
+    pts = {(i, j) for j, row in enumerate(cv.rows) for i, c in enumerate(row) if c is not None}
+    count = 0
+    while pts:
+        count += 1
+        stack = [pts.pop()]
+        while stack:
+            i, j = stack.pop()
+            for di in (-1, 0, 1):
+                for dj in (-1, 0, 1):
+                    q = (i + di, j + dj)
+                    if q in pts:
+                        pts.remove(q)
+                        stack.append(q)
+    return count
+
+
+def test_comet_is_one_large_fiery_body_with_a_logo_in_its_head():
+    scene = make_scene("comet", seed=1)
+    plain_scene = make_scene("comet", seed=1, logo="none")
+    seen = 0
+    warm_frames = 0
+    biggest = 0
+    logo_span = 0
+    blues_in_plain = 0
+    for t in range(0, scene.PERIOD, 4):
+        cv = Canvas(132, 102, scene.width, scene.height)
+        scene.draw(cv, t)
+        painted = [(i, j, c) for j, row in enumerate(cv.rows) for i, c in enumerate(row) if c is not None]
+        plain = Canvas(132, 102, plain_scene.width, plain_scene.height)
+        plain_scene.draw(plain, t)
+        plain_painted = [(i, j, c) for j, row in enumerate(plain.rows) for i, c in enumerate(row) if c is not None]
+        if painted:
+            seen += 1
+            biggest = max(biggest, len(painted))
+            # one connected comet, no shower of separate stars
+            assert _components(cv) == 1, t
+            # warm fire colour is present
+            if any(c[0] > 180 and c[0] > c[2] + 60 for _, _, c in painted):
+                warm_frames += 1
+        if plain_painted:
+            assert _components(plain) == 1, t
+            blues_in_plain += sum(c[2] > c[0] + 30 and c[2] > 110 for _, _, c in plain_painted)
+            assert all(not (c[2] > c[0] + 30 and c[2] > 110) for _, _, c in plain_painted), t
+        blues = [(i, j) for i, j, c in painted if c[2] > c[0] + 30 and c[2] > 110]
+        if blues:
+            xs, ys = [i for i, _ in blues], [j for _, j in blues]
+            logo_span = max(logo_span, max(xs) - min(xs) + 1, max(ys) - min(ys) + 1)
+    assert seen >= 20 and warm_frames >= 20
+    assert biggest >= 3500
+    assert logo_span >= 24
+    assert blues_in_plain == 0
+
+
+def test_comet_animates():
+    scene = make_scene("comet", seed=1)
+    frames = []
+    for t in (20, 21, 22):
+        cv = Canvas(88, 68, scene.width, scene.height)
+        scene.draw(cv, t)
+        frames.append([row[:] for row in cv.rows])
+    assert frames[0] != frames[1] and frames[1] != frames[2]
+
+
+def test_every_scene_accepts_a_logo_or_none():
+    for name in available_scenes():
+        for logo in ("python", "none"):
+            panel = ScenePanel(name, eggs=False, logo=logo, color="truecolor", seed=1, max_scale=None)
+            pref = panel.preferred_size(Size(90, 36))
+            assert pref.columns > 0, (name, logo)
+            frame = panel.render(Size(90, 36), type("C", (), {"elapsed": 0.4, "tick": 0, "fps": 10})())
+            assert len(frame.lines) == 36 and all(visible_width(l) == 90 for l in frame.lines), (name, logo)
+
+
+def test_scene_logo_overlay_changes_non_logo_scenes():
+    for name in ("pacman", "asteroids"):
+        def rows(logo):
+            panel = ScenePanel(name, eggs=False, logo=logo, color="truecolor", seed=3, max_scale=None)
+            return panel.build_canvas(Size(96, 48), 0.4).rows
+
+        plain, python, rust = rows("none"), rows("python"), rows("rust")
+        assert plain != python and plain != rust and python != rust, name
+    with pytest.raises(ValueError, match="available"):
+        ScenePanel("pacman", eggs=False, logo="nope")
+
+
+def test_os_logo_scene_can_swap_its_symbol_or_show_a_plain_orb():
+    def snap(**kw):
+        scene = make_scene("os-arch", seed=1, **kw)
+        cv = Canvas(80, 80, scene.width, scene.height)
+        scene.draw(cv, 0)
+        return [row[:] for row in cv.rows]
+
+    default, rust, plain = snap(), snap(logo="rust"), snap(logo="none")
+    assert default != rust and default != plain and rust != plain
+    orb = make_scene("os-arch", logo="none")
+    widths = []
+    for t in range(0, 60, 3):
+        cv = Canvas(80, 80, 40, 40)
+        orb.draw(cv, t)
+        widths.append(sum(c is not None for c in cv.rows[40]))
+    assert max(widths) > 3 * min(widths) + 1
+
+
+def test_comet_head_stays_still_while_the_fire_moves():
+    scene = make_scene("comet", seed=1)
+
+    def frame(t):
+        cv = Canvas(132, 102, scene.width, scene.height)
+        scene.draw(cv, t)
+        return cv
+
+    def blue_box(cv):
+        pts = [(i, j) for j, row in enumerate(cv.rows) for i, c in enumerate(row)
+               if c is not None and c[2] > c[0] + 30 and c[2] > 110]
+        xs, ys = [i for i, _ in pts], [j for _, j in pts]
+        return min(xs), min(ys), max(xs), max(ys)
+
+    frames = [frame(t) for t in (0, 17, 41, 73)]
+    boxes = [blue_box(cv) for cv in frames]
+    assert all(box == boxes[0] for box in boxes), boxes
+    # the tail (upper-right, away from the head) must still flicker and flow
+    changed = sum(1 for j in range(0, 55) for i in range(100, 132)
+                  if frames[0].rows[j][i] != frames[1].rows[j][i])
+    assert changed > 20, changed
+
+
+def test_pacman_starts_visible_on_the_first_frame():
+    scene = make_scene("pacman")
+    cv = Canvas(128, 40, scene.width, scene.height)
+    scene.draw(cv, 0)
+    yellow = sum(1 for row in cv.rows for c in row if c == (255, 221, 20))
+    assert yellow > 40
+
+
+def test_pacman_loop_has_no_offscreen_or_empty_gap():
+    scene = make_scene("pacman")
+    resets, prev_x = 0, None
+    for t in range(0, 420):
+        if t > 0:
+            scene.step(t)
+        assert scene.R <= scene.x <= scene.width - scene.R, (t, scene.x)
+        cv = Canvas(96, 30, scene.width, scene.height)
+        scene.draw(cv, t)
+        yellow = sum(1 for row in cv.rows for c in row if c == (255, 221, 20))
+        assert yellow > 0, f"Pac-Man missing at tick {t}"
+        if prev_x is not None and scene.x > prev_x + 5:
+            resets += 1
+        prev_x = scene.x
+    assert resets >= 2
+
+
+def test_pacman_scared_ghosts_flicker_before_they_are_eaten():
+    scene = make_scene("pacman")
+    seen = set()
+    for t in range(1, 220):
+        scene.step(t)
+        if scene.phase != "feast":
+            continue
+        for g in scene.ghosts:
+            if g["state"] != "scared":
+                continue
+            cv = Canvas(128, 40, scene.width, scene.height)
+            scene._ghost(cv, g)
+            colours = {c for row in cv.rows for c in row if c is not None}
+            if (34, 34, 230) in colours:
+                seen.add("blue")
+            if (240, 240, 250) in colours:
+                seen.add("flicker")
+    assert seen == {"blue", "flicker"}
+
+
+def test_comet_focus_is_centred_on_the_logo_head():
+    # a symmetric blue logo: the real Python logo is blue only in its upper-left half,
+    # so its blue pixels are not centred even though the whole logo is
+    square = Bitmap([[(30, 60, 200)] * 8 for _ in range(8)])
+    panel = ScenePanel("comet", eggs=False, max_scale=None, color="truecolor", seed=1, logo=square)
+    cv = panel.build_canvas(Size(150, 69), 0)
+    blues = [(i, j) for j, row in enumerate(cv.rows) for i, c in enumerate(row)
+             if c and c[2] > c[0] + 30 and c[2] > 110]
+    ys = [j for _, j in blues]
+    head_row = (min(ys) + max(ys) + 1) / 2 / 2
+    assert abs(panel.focus_row - head_row) <= 1.0
+
+
+def test_comet_flames_stream_backward_not_as_a_ring_of_spikes():
+    scene = make_scene("comet", seed=1)
+    cv = Canvas(132, 102, scene.width, scene.height)
+    scene.draw(cv, 23)
+    hx, hy = scene.x, scene.y
+    # direction of travel (down-left)
+    fx, fy = -scene.TX, -scene.TY
+    too_far_front = 0
+    for j, row in enumerate(cv.rows):
+        for i, c in enumerate(row):
+            if c is None:
+                continue
+            wx, wy = (i + 0.5) / cv.sx, (j + 0.5) / cv.sy
+            dx, dy = wx - hx, wy - hy
+            ahead = dx * fx + dy * fy
+            if ahead > 0 and (dx * dx + dy * dy) ** 0.5 > scene.HEAD_R * 1.08:
+                too_far_front += 1
+    assert too_far_front == 0
+
+
+def test_asteroids_thruster_burns_while_maneuvering():
+    scene = make_scene("asteroids", seed=2)
+    longest = run = 0
+    for t in range(1, 300):
+        scene.step(t)
+        run = run + 1 if scene.ship["thrust"] else 0
+        longest = max(longest, run)
+    assert longest >= 3
+
+
+def test_asteroids_draws_wrapped_ship_and_bullets_at_edges():
+    scene = make_scene("asteroids", seed=2)
+    scene.rocks = []
+    scene.debris = []
+    scene.stars = []                      # background stars would make the pixel counts meaningless
+    scene.wave_timer = 0
+    scene.ship.update(x=0.5, y=20.0, a=0.0, vx=0.0, vy=0.0, alive=True, respawn=0, thrust=False)
+    scene.bullets = [dict(x=0.0, y=5.0, vx=0.0, vy=0.0, life=10)]
+    cv = Canvas(128, 80, scene.width, scene.height)
+    scene.draw(cv, 0)
+    right_ship = sum(1 for j in range(30, 50) for i in range(120, 128)
+                     if cv.rows[j][i] is not None)
+    right_bullet = sum(1 for j in range(5, 15) for i in range(120, 128)
+                       if cv.rows[j][i] is not None)
+    assert right_ship > 3
+    assert right_bullet > 0
+
+
+def test_asteroids_explosions_flash_warm_and_fade():
+    scene = make_scene("asteroids", seed=2)
+    scene.debris = []
+    scene.rocks, scene.bullets = [], []
+    scene.ship.update(alive=False, respawn=999)     # no live gameplay: only this one explosion
+    scene._boom(20, 20, 10)
+    cv = Canvas(128, 80, scene.width, scene.height)
+    scene.draw(cv, 0)
+    warm = sum(1 for row in cv.rows for c in row
+               if c and c[0] > 170 and c[0] > c[2] + 40)
+    assert warm > 10
+    for t in range(1, 30):
+        scene.step(t)
+    later = Canvas(128, 80, scene.width, scene.height)
+    scene.draw(later, 30)
+    assert not any(c and c[0] > 170 and c[0] > c[2] + 40 for row in later.rows for c in row)
+
+
+def test_asteroids_new_wave_shows_a_banner():
+    scene = make_scene("asteroids", seed=2)
+    for t in range(1, 1000):
+        before = scene.wave
+        scene.step(t)
+        if scene.wave > before:
+            assert scene.banner and "WAVE" in scene.banner["text"].upper()
+            cv = Canvas(128, 80, scene.width, scene.height)
+            scene.draw(cv, t)
+            break
+    else:
+        pytest.fail("no new wave started")
+
+
+def test_text_logos_are_centred_in_their_bitmaps():
+    def centre(points, bmp):
+        xs = [i for i, _ in points]
+        ys = [j for _, j in points]
+        return (min(xs) + max(xs) + 1) / 2, (min(ys) + max(ys) + 1) / 2
+
+    js = get_logo("javascript")
+    dark = [(i, j) for j, row in enumerate(js.rows) for i, c in enumerate(row) if c == (30, 30, 30)]
+    cx, cy = centre(dark, js)
+    assert abs(cx - js.width / 2) <= 1.5 and abs(cy - js.height / 2) <= 1.5, (cx, cy)
+
+    ts = get_logo("typescript")
+    white = [(i, j) for j, row in enumerate(ts.rows) for i, c in enumerate(row) if c == (255, 255, 255)]
+    cx, cy = centre(white, ts)
+    assert abs(cx - ts.width / 2) <= 1.5 and abs(cy - ts.height / 2) <= 1.5, (cx, cy)
+
+    go = get_logo("go")
+    cyan = [(i, j) for j, row in enumerate(go.rows) for i, c in enumerate(row) if c == (0, 173, 216)]
+    cx, cy = centre(cyan, go)
+    assert abs(cx - go.width / 2) <= 2.0 and abs(cy - go.height / 2) <= 2.0, (cx, cy)

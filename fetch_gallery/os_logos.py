@@ -1,0 +1,61 @@
+"""OS logos that spin like a coin."""
+
+from __future__ import annotations
+
+import math
+
+from animated_fetch.canvas import Bitmap, Canvas
+from animated_fetch.color import lerp, scale
+from animated_fetch.logos import get_logo, resolve_logo
+from animated_fetch.scene import Scene
+
+_DEFAULT = object()
+
+
+class OSLogoScene(Scene):
+    accepts_logo = True
+    width = height = 40.0
+    min_scale = 0.4
+
+    def __init__(self, os: str = "arch", seed: int | None = None, logo: object = _DEFAULT) -> None:
+        if logo is _DEFAULT:
+            self.bmp = get_logo(os)
+            self.os = os
+        else:
+            self.bmp = resolve_logo(logo)
+            self.os = "orb" if self.bmp is None else os
+
+    def _draw_orb(self, cv: Canvas, tick: int, c: float) -> None:
+        rx = 12.8 * abs(c) + 0.8
+        shade = 0.55 + 0.45 * abs(c)
+        cv.glow(20, 19, rx * 1.45, 17.5, (90, 180, 255), 0.28)
+        cv.ellipse(20, 35.5, 9 * abs(c) + 2, 1.1, (46, 46, 46))
+
+        def orb(u: float, v: float):
+            d = math.hypot((u - 0.40) * 2, (v - 0.36) * 2)
+            k = max(0.0, min(1.0, 1 - d * 0.85))
+            col = lerp((20, 54, 138), (132, 232, 255), k)
+            return scale(col, shade)
+
+        cv.ellipse(20, 19, rx, 13, orb)
+
+    def draw(self, cv: Canvas, tick: int) -> None:
+        c = math.cos(tick * 0.12)
+        if self.bmp is None:
+            self._draw_orb(cv, tick, c)
+            return
+        w = 26 * abs(c) + 0.8
+        shade = 0.55 + 0.45 * abs(c)
+        cv.ellipse(20, 35.5, 9 * abs(c) + 2, 1.1, (46, 46, 46))      # shadow squeezes as it turns
+        flip = (lambda u: 1 - u) if c < 0 else None                  # show the back when facing away
+        cv.bitmap(self.bmp, 20 - w / 2, 6, w, 26, u_map=flip, post=lambda col, wx, wy: scale(col, shade))
+
+
+def _os(name: str):
+    def factory(**opts):
+        return OSLogoScene(**{"os": name, **opts})
+    factory.__name__ = f"os_{name}"
+    return factory
+
+
+os_arch, os_windows, os_apple = _os("arch"), _os("windows"), _os("apple")
