@@ -12,11 +12,14 @@ from . import font
 
 YELLOW = (255, 221, 20)
 BLUE = (34, 34, 230)
-GHOSTS = ((255, 40, 40), (255, 150, 220), (40, 230, 230), (255, 160, 40))   # blinky pinky inky clyde
+GHOSTS = ((255, 40, 40), (255, 150, 220))      # two ghosts leave enough maze to flee and be chased down
 PELLET_X = 10.0
 HOLD_TICKS = 8          # pause after the last ghost is eaten, before the loop restarts
 FLICKER_AFTER = 8       # scared ghosts start flashing white after this many feast ticks
-FLEE_SPEED = 1.15       # scared ghosts sprint faster than Pac-Man (0.9) and bounce off walls
+CHASE_SPEED = 0.8       # normal Pac-Man speed while eating dots
+FEAST_SPEED = 1.4       # powered-up Pac-Man outruns the frightened ghosts from behind
+FLEE_SPEED = 0.6        # frightened ghosts only ever run away from Pac-Man
+TRAIN_STAGGER = 3.0     # extra gap to Pac-Man so the first ghost is visibly frightened for a beat
 
 
 class PacmanScene(Scene):
@@ -34,17 +37,17 @@ class PacmanScene(Scene):
         self.pellet = True
         self.fright = 0
         step = 2 * self.R * 0.95 + 1.1        # body width + clearance so the train never overlaps
-        self.ghosts = [dict(dx=step * (i + 1), x=self.x + step * (i + 1), state="run", age=0) for i in range(4)]
+        self.ghosts = [dict(dx=step * (i + 1) + TRAIN_STAGGER, x=self.x + step * (i + 1) + TRAIN_STAGGER,
+                            state="run", age=0) for i in range(len(GHOSTS))]
         self.popups: list[dict] = []
         self.eaten = 0
         self.hold = 0                         # ticks left in the "all ghosts eaten" pause
-        self.flee_dir = 1                     # scared convoy direction: +1 right, -1 left
         self.t = 0
 
     def step(self, tick: int) -> None:
         self.t += 1
         if self.phase == "chase":
-            self.x -= 0.8
+            self.x -= CHASE_SPEED
             self.dots = [d for d in self.dots if d < self.x - self.R]
             for g in self.ghosts:
                 g["x"] = self.x + g["dx"] + 0.5 * math.sin(self.t / 3 + g["dx"])
@@ -63,21 +66,14 @@ class PacmanScene(Scene):
                     self.reset()                      # restart at once: no empty gap
                     return
             else:
-                self.x = min(self.x + 0.9, self.width - self.R)
+                self.x = min(self.x + FEAST_SPEED, self.width - self.R)
                 body_r = self.R * 0.95
-                left_wall, right_wall = body_r + 1.0, self.width - body_r - 1.0
+                right_wall = self.width - body_r - 1.0
                 scared = [g for g in self.ghosts if g["state"] == "scared"]
-                if scared:
-                    # the whole frightened convoy sprints together so spacing never
-                    # compresses; when the lead ghost reaches a wall the convoy
-                    # bounces and runs back through Pac-Man instead of freezing
-                    hi, lo = max(g["x"] for g in scared), min(g["x"] for g in scared)
-                    if hi + self.flee_dir * FLEE_SPEED > right_wall:
-                        self.flee_dir = -1
-                    elif lo + self.flee_dir * FLEE_SPEED < left_wall:
-                        self.flee_dir = 1
-                    for g in scared:
-                        g["x"] += self.flee_dir * FLEE_SPEED
+                # frightened ghosts keep running away from Pac-Man; the powered-up
+                # Pac-Man is faster, so he chases them down from behind before the wall
+                for g in scared:
+                    g["x"] = min(g["x"] + FLEE_SPEED, right_wall)
                 for g in self.ghosts:
                     if g["state"] == "scared":
                         # eat when the mouth reaches the ghost's leading edge, so the
@@ -128,7 +124,7 @@ class PacmanScene(Scene):
                     cv.ellipse(x + ex + 0.55, Y - 1.5 - g["age"] * 0.45, 0.65, 0.8, (30, 40, 200))
             return
         idx = self.ghosts.index(g)
-        facing = -1 if self.phase == "chase" else self.flee_dir
+        facing = -1 if self.phase == "chase" else 1
         if g["state"] == "scared":
             flicker = self.fright > FLICKER_AFTER and (self.t // 2) % 2 == 0
             body = (240, 240, 250) if flicker else BLUE

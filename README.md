@@ -15,7 +15,7 @@ animated-fetch --art pacman
 | `comet` | One big fiery comet that holds still while its flames flicker and flow, sized so a logo fits in its head. |
 | `os-arch` `os-windows` `os-apple` | OS logos spinning like a coin, with a shadow. |
 | `asteroids` | Autopilot ship leads its shots, splits rocks, survives collisions, starts new waves. |
-| `pacman` | Attract mode: eat dots with ghosts behind you, grab the power pellet, turn around and eat them (200, 400, 800, 1600), repeat. |
+| `pacman` | Attract mode: eat dots with two ghosts behind you, grab the power pellet, then powered-up Pac-Man chases the frightened ghosts down from behind (200, 400), repeat. |
 
 | comet | asteroids | pacman | os-arch | mug-rust |
 |---|---|---|---|---|

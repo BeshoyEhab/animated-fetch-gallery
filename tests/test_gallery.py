@@ -76,7 +76,8 @@ def test_pacman_ghosts_all_eaten_before_exit():
         scene.step(t)
         if scene.phase == "feast":
             seen_eaten = max(seen_eaten, sum(g["state"] == "eaten" for g in scene.ghosts))
-    assert seen_eaten == 4
+    assert len(scene.ghosts) == 2
+    assert seen_eaten == len(scene.ghosts)
 
 
 def test_os_logo_spins_and_flips():
@@ -96,7 +97,7 @@ def test_pacman_ghosts_never_overlap_in_the_train():
         scene.step(t)
         if scene.phase == "chase":
             xs = [scene.x] + [g["x"] for g in scene.ghosts]
-            gaps = [scene.R + body_radius] + [2 * body_radius] * 3
+            gaps = [scene.R + body_radius] + [2 * body_radius] * (len(scene.ghosts) - 1)
             for left, right, need in zip(xs, xs[1:], gaps):
                 assert right - left >= need, (t, xs)
         else:
@@ -167,24 +168,28 @@ def test_pacman_eaten_ghost_leaves_only_short_lived_eyes():
         assert all(c != (255, 255, 255) for row in later.rows for c in row)
 
 
-def test_pacman_scared_ghosts_keep_running_and_bounce_off_the_wall():
+def test_pacman_scared_ghosts_run_away_and_faster_pacman_catches_them():
     scene = make_scene("pacman")
+    assert 1 <= len(scene.ghosts) <= 2
     prev: dict[int, float] = {}
-    directions = set()
-    for t in range(1, 400):
+    prev_x = None
+    checked = 0
+    for t in range(1, 300):
         scene.step(t)
         if scene.phase != "feast":
-            prev = {}
+            prev, prev_x = {}, scene.x
             continue
         scared = [(i, g["x"]) for i, g in enumerate(scene.ghosts) if g["state"] == "scared"]
         deltas = [x - prev[i] for i, x in scared if i in prev]
         if deltas:
-            assert all(abs(d) >= 0.8 for d in deltas), (t, deltas)
-            sign = 1 if deltas[0] > 0 else -1
-            assert all((d > 0) == (sign > 0) for d in deltas), (t, deltas)
-            directions.add(sign)
-        prev = dict(scared)
-    assert directions == {-1, 1}
+            # ghosts only ever run away (right); they never turn back toward Pac-Man
+            assert all(d > 0.05 for d in deltas), (t, deltas)
+            # Pac-Man speeds up during the feast and closes the gap from behind
+            if prev_x is not None and scene.x < scene.width - scene.R and prev_x < scene.width - scene.R:
+                assert scene.x - prev_x > deltas[0], (t, scene.x - prev_x, deltas)
+                checked += 1
+        prev, prev_x = dict(scared), scene.x
+    assert checked >= 5
 
 
 def test_pacman_fleeing_ghosts_keep_clear_of_the_right_edge():
