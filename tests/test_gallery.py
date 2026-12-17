@@ -1,3 +1,5 @@
+import math
+
 import pytest
 
 from animated_fetch.canvas import Bitmap, Canvas
@@ -163,6 +165,26 @@ def test_pacman_eaten_ghost_leaves_only_short_lived_eyes():
         later = Canvas(128, 40, scene.width, scene.height)
         scene.draw(later, scene.t)
         assert all(c != (255, 255, 255) for row in later.rows for c in row)
+
+
+def test_pacman_scared_ghosts_keep_running_and_bounce_off_the_wall():
+    scene = make_scene("pacman")
+    prev: dict[int, float] = {}
+    directions = set()
+    for t in range(1, 400):
+        scene.step(t)
+        if scene.phase != "feast":
+            prev = {}
+            continue
+        scared = [(i, g["x"]) for i, g in enumerate(scene.ghosts) if g["state"] == "scared"]
+        deltas = [x - prev[i] for i, x in scared if i in prev]
+        if deltas:
+            assert all(abs(d) >= 0.8 for d in deltas), (t, deltas)
+            sign = 1 if deltas[0] > 0 else -1
+            assert all((d > 0) == (sign > 0) for d in deltas), (t, deltas)
+            directions.add(sign)
+        prev = dict(scared)
+    assert directions == {-1, 1}
 
 
 def test_pacman_fleeing_ghosts_keep_clear_of_the_right_edge():
@@ -346,6 +368,27 @@ def test_pacman_scared_ghosts_flicker_before_they_are_eaten():
             if (240, 240, 250) in colours:
                 seen.add("flicker")
     assert seen == {"blue", "flicker"}
+
+
+def test_comet_flame_is_one_continuous_plume_without_separate_tongues():
+    scene = make_scene("comet", seed=1)
+    for tick in (0, 17, 41, 73):
+        cv = Canvas(132, 102, scene.width, scene.height)
+        cv.glow = lambda *a, **k: None          # glow fills gaps; inspect the flame silhouette itself
+        scene.draw(cv, tick)
+        for s in (0.35, 0.45, 0.55, 0.65, 0.75):
+            hits = []
+            for k in range(-120, 121):
+                w = k * 0.15
+                wx = scene.x + scene.TX * scene.TAIL * s + scene.PX * w
+                wy = scene.y + scene.TY * scene.TAIL * s + scene.PY * w
+                if math.hypot(wx - scene.x, wy - scene.y) <= scene.HEAD_R * 1.02:
+                    hits.append(False)
+                    continue
+                i, j = int(wx * cv.sx), int(wy * cv.sy)
+                hits.append(0 <= i < cv.width and 0 <= j < cv.height and cv.rows[j][i] is not None)
+            runs = sum(1 for prev, cur in zip([False] + hits, hits) if cur and not prev)
+            assert runs <= 1, (tick, s, runs)
 
 
 def test_comet_focus_is_centred_on_the_logo_head():

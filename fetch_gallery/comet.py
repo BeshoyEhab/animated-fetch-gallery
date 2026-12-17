@@ -44,60 +44,49 @@ class CometScene(Scene):
     def step(self, tick: int) -> None:
         self.t = tick
 
-    def _tail(self, cv: Canvas, ang: float, length: float, width: float, power: float,
-              phase: float, colour, offset: float = 0.0, drift: float = 0.0,
-              ripple: float = 1.0) -> None:
-        """One flame tongue: wavy, licking edges and a tip that curls as it streams."""
-        n = 20
-        pts: list[tuple[float, float]] = []
+    def _flame(self, cv: Canvas, ang: float, length: float, width: float, power: float,
+               phase: float, colour, flutter: float = 1.0) -> None:
+        """One layer of the single flame plume: a wavy teardrop streaming back from the head.
+
+        Every layer shares the same centreline so the nested cores stay inside the outer
+        silhouette and the whole plume reads as one continuous fire shape, not separate jets.
+        """
+        n = 28
         cx, cy = self.x, self.y
+        bend = -0.11 * width                       # curl the tip gently to one side
+        pts: list[tuple[float, float]] = []
         for side in (1, -1):
             seq = range(n + 1) if side == 1 else range(n, -1, -1)
             for k in seq:
                 s = k / n
+                arch = math.sin(math.pi * s)
                 half = width * (1 - s) ** power
-                # asymmetric licking along the two edges, growing toward the tip
-                half *= 1.0 + 0.22 * ripple * math.sin(s * 8.5 + ang * 9 + phase + side * 0.85) \
-                    * (0.25 + 0.75 * s)
+                # licking edges, strongest mid-plume, zero at base and tip; sides differ slightly
+                half *= 1.0 + 0.17 * flutter * arch * math.sin(s * 10.5 - ang * 7 + phase + side * 0.8)
                 half = max(0.0, half)
-                # waves travel from head to tip, and the tongue drifts sideways
-                wave = math.sin(s * 9.5 - ang * 11 + phase) * 0.15 * width * math.sin(math.pi * s)
-                w = offset + drift * s * s + wave + side * half
-                pts.append((cx + self.TX * length * s + self.PX * w,
-                            cy + self.TY * length * s + self.PY * w))
+                # the centreline itself ripples and curls near the tip
+                centre = bend * s * s + 0.08 * width * flutter * arch * math.sin(s * 7.5 - ang * 9 + phase)
+                dist = length * s
+                px = cx + self.TX * dist + self.PX * (centre + side * half)
+                py = cy + self.TY * dist + self.PY * (centre + side * half)
+                pts.append((px, py))
         cv.poly(pts, colour)
 
     def _streaks(self, cv: Canvas, ang: float) -> None:
-        """Bright embers sliding down the tail without leaving its silhouette."""
+        """Bright embers sliding down the middle of the plume, always inside its silhouette."""
         r = self.HEAD_R
-        for k in range(6):
-            u = ((ang / math.tau) * 4 + k / 6) % 1.0
-            if u > 0.74:
-                continue
-            sy = u / 0.74
-            half = r * 0.82 * (1 - sy) ** 1.05
-            rad = min(1.55, max(0.35, half * 0.42))
-            lat = math.sin(ang * 14 + k * 2.3) * max(0.0, half - rad) * 0.62
-            dist = self.TAIL * 0.72 * u
-            px = self.x + self.TX * dist + self.PX * lat
-            py = self.y + self.TY * dist + self.PY * lat
-            colour = (255, 244, 190) if k % 2 == 0 else (255, 214, 112)
-            cv.ellipse(px, py, rad * 1.6, rad, colour)
-
-    def _corona(self, cv: Canvas, ang: float) -> None:
-        """Short flames licking off the rear of the fireball, swept back into the tail."""
-        r = self.HEAD_R
-        cx, cy = self.x, self.y
         for k in range(7):
-            spread = (k - 3) / 3 * 1.55
-            a = self.TAIL_ANGLE + spread + 0.14 * math.sin(ang * 5 + k * 1.3)
-            sweep = self.TAIL_ANGLE + (a - self.TAIL_ANGLE) * 0.52
-            base = 0.16
-            p0 = (cx + r * 0.96 * math.cos(a - base), cy + r * 0.96 * math.sin(a - base))
-            p1 = (cx + r * 0.96 * math.cos(a + base), cy + r * 0.96 * math.sin(a + base))
-            tip_r = r * (1.09 + 0.10 * math.sin(ang * 8 + k * 1.7))
-            p2 = (cx + tip_r * math.cos(sweep), cy + tip_r * math.sin(sweep))
-            cv.poly([p0, p1, p2], (236, 72, 22) if k % 2 else (255, 126, 28))
+            u = (ang / math.tau * 3 + k / 7) % 1.0
+            s = 0.14 + 0.72 * u
+            half = r * 0.95 * (1 - s) ** 1.25
+            lat = math.sin(ang * 8 + k * 2.3) * half * 0.34
+            centre = -0.11 * r * s * s + 0.08 * r * math.sin(math.pi * s) * math.sin(s * 7.5 - ang * 9)
+            dist = self.TAIL * s
+            px = self.x + self.TX * dist + self.PX * (centre + lat)
+            py = self.y + self.TY * dist + self.PY * (centre + lat)
+            rad = max(0.35, min(1.5, half * 0.35))
+            colour = (255, 246, 196) if k % 2 == 0 else (255, 214, 112)
+            cv.ellipse(px, py, rad * 1.6, rad, colour)
 
     def draw(self, cv: Canvas, tick: int) -> None:
         self.t = tick
@@ -111,20 +100,12 @@ class CometScene(Scene):
         cv.glow(cx + self.TX * self.TAIL * 0.5, cy + self.TY * self.TAIL * 0.5, r * 0.85, r * 0.85,
                 (255, 90, 24), 0.12)
         cv.glow(cx, cy, r * 1.02, r * 1.02, (255, 140, 40), 0.22)
-        # streaming flames behind the head: side tongues peel off and curl back
-        self._tail(cv, ang, self.TAIL, r * 0.92, 1.14, 0.0, (188, 42, 22))
-        self._tail(cv, ang, self.TAIL * 0.78, r * 0.45, 0.95, 1.7, (176, 38, 22),
-                   offset=r * 0.54, drift=r * 0.62, ripple=1.25)
-        self._tail(cv, ang, self.TAIL * 0.72, r * 0.43, 0.95, 3.0, (182, 40, 22),
-                   offset=-r * 0.52, drift=-r * 0.60, ripple=1.25)
-        self._tail(cv, ang, self.TAIL * 0.86, r * 0.68, 1.04, 1.25, (255, 106, 24))
-        self._tail(cv, ang, self.TAIL * 0.64, r * 0.34, 0.92, 2.5, (250, 96, 22),
-                   offset=r * 0.42, drift=r * 0.44, ripple=1.2)
-        self._tail(cv, ang, self.TAIL * 0.58, r * 0.33, 0.92, 3.6, (248, 92, 22),
-                   offset=-r * 0.40, drift=-r * 0.42, ripple=1.2)
-        self._tail(cv, ang, self.TAIL * 0.68, r * 0.43, 0.98, 2.3, (255, 192, 56))
-        self._tail(cv, ang, self.TAIL * 0.46, r * 0.22, 0.86, 3.1, (255, 236, 164))
-        self._corona(cv, ang)
+        # one continuous flame plume: dark outer envelope with nested hotter cores
+        self._flame(cv, ang, self.TAIL, r * 1.0, 1.25, 0.0, (168, 34, 18), flutter=1.0)
+        self._flame(cv, ang, self.TAIL * 0.86, r * 0.78, 1.18, 1.3, (226, 70, 20), flutter=1.05)
+        self._flame(cv, ang, self.TAIL * 0.68, r * 0.54, 1.08, 2.4, (255, 132, 28), flutter=1.1)
+        self._flame(cv, ang, self.TAIL * 0.50, r * 0.34, 0.98, 3.2, (255, 202, 78), flutter=1.15)
+        self._flame(cv, ang, self.TAIL * 0.34, r * 0.18, 0.88, 4.1, (255, 240, 180), flutter=1.2)
         self._streaks(cv, ang)
         # fireball rings (fixed position, gently breathing glow)
         cv.ellipse(cx, cy, r, r, (188, 42, 22))
