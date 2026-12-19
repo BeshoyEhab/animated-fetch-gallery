@@ -9,6 +9,7 @@ def _mug(logo: str):
     def factory(**opts):
         return MugScene(**{"logo": logo, **opts})
     factory.__name__ = f"mug_{logo}"
+    factory.description = f"The animated-fetch mug wearing the {logo} logo"
     return factory
 
 

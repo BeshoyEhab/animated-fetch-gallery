@@ -509,3 +509,12 @@ def test_text_logos_are_centred_in_their_bitmaps():
     cyan = [(i, j) for j, row in enumerate(go.rows) for i, c in enumerate(row) if c == (0, 173, 216)]
     cx, cy = centre(cyan, go)
     assert abs(cx - go.width / 2) <= 2.0 and abs(cy - go.height / 2) <= 2.0, (cx, cy)
+
+
+@pytest.mark.parametrize("name", NEW_SCENES)
+def test_every_gallery_scene_has_list_metadata(name):
+    from animated_fetch.scene import scene_info
+
+    info = scene_info(name)
+    assert len(info["description"]) > 10
+    assert "logo" in info["options"]

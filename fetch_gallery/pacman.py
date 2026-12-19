@@ -23,6 +23,8 @@ TRAIN_STAGGER = 3.0     # extra gap to Pac-Man so the first ghost is visibly fri
 
 
 class PacmanScene(Scene):
+    description = "Pac-Man attract mode: eat dots, grab the power pellet, then chase the frightened ghosts"
+    options = {"seed": "integer"}
     width, height, focus_y = 64.0, 20.0, 10.0
     Y = 10.0
     R = 5.0

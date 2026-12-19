@@ -27,6 +27,8 @@ def _wrap_delta(d: float, size: float) -> float:
 
 
 class AsteroidsScene(Scene):
+    description = "Autopilot ship shoots and splits asteroids, surviving collisions and starting new waves"
+    options = {"seed": "integer", "rocks": "number of rocks (default: 5)"}
     width, height, focus_y = 64.0, 40.0, 20.0
 
     def __init__(self, seed: int | None = None, rocks: int = 5) -> None:
