@@ -1,12 +1,21 @@
 # animated-fetch-gallery
 
-More animations for [animated-fetch](../animated-fetch). Install both and the scenes appear automatically.
+More animations for [animated-fetch](https://github.com/BeshoyEhab/animated-fetch). Install both and the scenes appear automatically.
+
+## Install
 
 ```bash
-pip install -e ../animated-fetch -e .
+pip install animated-fetch-gallery
 animated-fetch --list
 animated-fetch --art comet -o logo=rust
 animated-fetch --art pacman
+```
+
+For development from sibling checkouts:
+
+```bash
+pip install -e ../animated-fetch -e '.[dev]'
+python -m pytest -q
 ```
 
 | Scene | What it is |
