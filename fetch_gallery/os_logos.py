@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import math
+from typing import ClassVar
 
-from animated_fetch.canvas import Bitmap, Canvas
+from animated_fetch.canvas import Canvas
 from animated_fetch.color import lerp, scale
 from animated_fetch.logos import get_logo, resolve_logo
 from animated_fetch.scene import Scene
@@ -15,7 +16,7 @@ _DEFAULT = object()
 class OSLogoScene(Scene):
     accepts_logo = True
     description = "An OS logo spinning like a coin with a moving shadow"
-    options = {"os": "logo key or name", "logo": "logo name or none", "seed": "integer"}
+    options: ClassVar[dict[str, str]] = {"os": "logo key or name", "logo": "logo name or none", "seed": "integer"}
     width = height = 40.0
     min_scale = 0.4
 
@@ -57,7 +58,7 @@ def _os(name: str):
     def factory(**opts):
         return OSLogoScene(**{"os": name, **opts})
     factory.__name__ = f"os_{name}"
-    factory.description = f"The {name} logo spinning like a coin with a moving shadow"
+    factory.description = f"The {name} logo spinning like a coin with a moving shadow"  # type: ignore[attr-defined]
     return factory
 
 

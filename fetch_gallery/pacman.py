@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from typing import Any, ClassVar
 
 from animated_fetch.canvas import Canvas
 from animated_fetch.color import lerp
@@ -24,7 +25,7 @@ TRAIN_STAGGER = 3.0     # extra gap to Pac-Man so the first ghost is visibly fri
 
 class PacmanScene(Scene):
     description = "Pac-Man attract mode: eat dots, grab the power pellet, then chase the frightened ghosts"
-    options = {"seed": "integer"}
+    options: ClassVar[dict[str, str]] = {"seed": "integer"}
     width, height, focus_y = 64.0, 20.0, 10.0
     Y = 10.0
     R = 5.0
@@ -39,9 +40,11 @@ class PacmanScene(Scene):
         self.pellet = True
         self.fright = 0
         step = 2 * self.R * 0.95 + 1.1        # body width + clearance so the train never overlaps
-        self.ghosts = [dict(dx=step * (i + 1) + TRAIN_STAGGER, x=self.x + step * (i + 1) + TRAIN_STAGGER,
-                            state="run", age=0) for i in range(len(GHOSTS))]
-        self.popups: list[dict] = []
+        self.ghosts: list[dict[str, Any]] = [
+            dict(dx=step * (i + 1) + TRAIN_STAGGER, x=self.x + step * (i + 1) + TRAIN_STAGGER,
+                 state="run", age=0) for i in range(len(GHOSTS))
+        ]
+        self.popups: list[dict[str, Any]] = []
         self.eaten = 0
         self.hold = 0                         # ticks left in the "all ghosts eaten" pause
         self.t = 0
@@ -77,14 +80,13 @@ class PacmanScene(Scene):
                 for g in scared:
                     g["x"] = min(g["x"] + FLEE_SPEED, right_wall)
                 for g in self.ghosts:
-                    if g["state"] == "scared":
-                        # eat when the mouth reaches the ghost's leading edge, so the
-                        # ghost is not hidden inside Pac-Man before it disappears
-                        if self.x + self.R >= g["x"] - self.R * 0.95:
-                            g["state"], g["age"] = "eaten", 0
-                            score = ("200", "400", "800", "1600")[self.eaten % 4]
-                            self.eaten += 1
-                            self.popups.append(dict(x=g["x"], text=score, age=0))
+                    # eat when the mouth reaches the ghost's leading edge, so the
+                    # ghost is not hidden inside Pac-Man before it disappears
+                    if g["state"] == "scared" and self.x + self.R >= g["x"] - self.R * 0.95:
+                        g["state"], g["age"] = "eaten", 0
+                        score = ("200", "400", "800", "1600")[self.eaten % 4]
+                        self.eaten += 1
+                        self.popups.append(dict(x=g["x"], text=score, age=0))
                 if all(g["state"] == "eaten" for g in self.ghosts):
                     self.hold = HOLD_TICKS
         for p in self.popups:
@@ -93,7 +95,7 @@ class PacmanScene(Scene):
 
     # ---- drawing ----
     def draw(self, cv: Canvas, tick: int) -> None:
-        W, Y, R = self.width, self.Y, self.R
+        W, Y = self.width, self.Y
         lw = max(0.8, 1.3 / cv.scale)
         for y in (Y - 7.2, Y + 7.2):                              # maze walls
             cv.rect(0, y - lw / 2, W, lw, BLUE)

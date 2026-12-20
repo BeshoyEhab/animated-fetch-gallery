@@ -1,7 +1,7 @@
+import itertools
 import math
 
 import pytest
-
 from animated_fetch.canvas import Bitmap, Canvas
 from animated_fetch.frame import Size, visible_width
 from animated_fetch.logos import available_logos, get_logo
@@ -31,7 +31,7 @@ def test_every_scene_renders_at_any_size(name, cols, rows):
     panel.preferred_size(Size(cols, rows))
     for t in (0.0, 1.3, 4.0):
         frame = panel.render(Size(cols, rows), type("C", (), {"elapsed": t, "tick": 0, "fps": 10})())
-        assert len(frame.lines) == rows and all(visible_width(l) == cols for l in frame.lines)
+        assert len(frame.lines) == rows and all(visible_width(line) == cols for line in frame.lines)
 
 
 @pytest.mark.parametrize("name", ["asteroids", "pacman", "os-arch", "mug-rust"])
@@ -98,11 +98,11 @@ def test_pacman_ghosts_never_overlap_in_the_train():
         if scene.phase == "chase":
             xs = [scene.x] + [g["x"] for g in scene.ghosts]
             gaps = [scene.R + body_radius] + [2 * body_radius] * (len(scene.ghosts) - 1)
-            for left, right, need in zip(xs, xs[1:], gaps):
+            for (left, right), need in zip(itertools.pairwise(xs), gaps, strict=True):
                 assert right - left >= need, (t, xs)
         else:
             xs = [g["x"] for g in scene.ghosts if g["state"] == "scared"]
-            for left, right in zip(xs, xs[1:]):
+            for left, right in itertools.pairwise(xs):
                 assert right - left >= 2 * body_radius, (t, xs)
 
 
@@ -274,13 +274,13 @@ def test_every_scene_accepts_a_logo_or_none():
             pref = panel.preferred_size(Size(90, 36))
             assert pref.columns > 0, (name, logo)
             frame = panel.render(Size(90, 36), type("C", (), {"elapsed": 0.4, "tick": 0, "fps": 10})())
-            assert len(frame.lines) == 36 and all(visible_width(l) == 90 for l in frame.lines), (name, logo)
+            assert len(frame.lines) == 36 and all(visible_width(line) == 90 for line in frame.lines), (name, logo)
 
 
 def test_scene_logo_overlay_changes_non_logo_scenes():
     for name in ("pacman", "asteroids"):
-        def rows(logo):
-            panel = ScenePanel(name, eggs=False, logo=logo, color="truecolor", seed=3, max_scale=None)
+        def rows(logo, scene_name=name):
+            panel = ScenePanel(scene_name, eggs=False, logo=logo, color="truecolor", seed=3, max_scale=None)
             return panel.build_canvas(Size(96, 48), 0.4).rows
 
         plain, python, rust = rows("none"), rows("python"), rows("rust")
@@ -392,7 +392,7 @@ def test_comet_flame_is_one_continuous_plume_without_separate_tongues():
                     continue
                 i, j = int(wx * cv.sx), int(wy * cv.sy)
                 hits.append(0 <= i < cv.width and 0 <= j < cv.height and cv.rows[j][i] is not None)
-            runs = sum(1 for prev, cur in zip([False] + hits, hits) if cur and not prev)
+            runs = sum(1 for prev, cur in itertools.pairwise([False, *hits]) if cur and not prev)
             assert runs <= 1, (tick, s, runs)
 
 

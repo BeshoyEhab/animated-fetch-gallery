@@ -11,6 +11,11 @@ animated-fetch --art comet -o logo=rust
 animated-fetch --art pacman
 ```
 
+## Demo
+
+A 24x80 asciinema recording lives in [`demo/demo.cast`](demo/demo.cast). Replay it with
+`asciinema play demo/demo.cast`, or record a fresh one with `scripts/record-demo.sh`.
+
 For development from sibling checkouts:
 
 ```bash

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from typing import ClassVar
 
 from animated_fetch.canvas import Bitmap, Canvas
 from animated_fetch.logos import resolve_logo
@@ -21,7 +22,7 @@ def _backing(colour_logo: Bitmap) -> tuple[int, int, int]:
 class CometScene(Scene):
     accepts_logo = True
     description = "A big fiery comet with a logo in its head and a flowing flame tail"
-    options = {"logo": "logo name or none (default: python)", "seed": "integer"}
+    options: ClassVar[dict[str, str]] = {"logo": "logo name or none (default: python)", "seed": "integer"}
     width, height, focus_y = 44.0, 34.0, 20.0          # centred on the logo head (HEAD_Y)
     HEAD_R = 11.5
     TAIL = 27.0

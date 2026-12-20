@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import itertools
 import math
 import random
+from typing import ClassVar
 
 from animated_fetch.canvas import Canvas
 from animated_fetch.color import lerp, scale
@@ -28,7 +30,7 @@ def _wrap_delta(d: float, size: float) -> float:
 
 class AsteroidsScene(Scene):
     description = "Autopilot ship shoots and splits asteroids, surviving collisions and starting new waves"
-    options = {"seed": "integer", "rocks": "number of rocks (default: 5)"}
+    options: ClassVar[dict[str, str]] = {"seed": "integer", "rocks": "number of rocks (default: 5)"}
     width, height, focus_y = 64.0, 40.0, 20.0
 
     def __init__(self, seed: int | None = None, rocks: int = 5) -> None:
@@ -96,7 +98,9 @@ class AsteroidsScene(Scene):
         self._collide()
         self.bullets = [b for b in self.bullets if b["life"] > 0]
         for d in self.debris:
-            d["x"] += d["vx"]; d["y"] += d["vy"]; d["age"] += 1
+            d["x"] += d["vx"]
+            d["y"] += d["vy"]
+            d["age"] += 1
         self.debris = [d for d in self.debris if d["age"] < 9]
         for f in self.flashes:
             f["age"] += 1
@@ -118,8 +122,10 @@ class AsteroidsScene(Scene):
         s, W, H = self.ship, self.width, self.height
         s["x"] = (s["x"] + s["vx"]) % W
         s["y"] = (s["y"] + s["vy"]) % H
-        s["vx"] += (W / 2 - s["x"]) * 0.0015; s["vy"] += (H / 2 - s["y"]) * 0.0015
-        s["vx"] *= 0.97; s["vy"] *= 0.97
+        s["vx"] += (W / 2 - s["x"]) * 0.0015
+        s["vy"] += (H / 2 - s["y"]) * 0.0015
+        s["vx"] *= 0.97
+        s["vy"] *= 0.97
         self.thrust_hold = max(0, self.thrust_hold - 1)
         s["thrust"] = self.thrust_hold > 0
         if not self.rocks:
@@ -144,7 +150,8 @@ class AsteroidsScene(Scene):
                                      vx=2.4 * math.cos(s["a"]), vy=2.4 * math.sin(s["a"]), life=14))
             self.cooldown = 3
             self.thrust_hold = 4                 # recoil burn keeps the flame lit between shots
-            s["vx"] -= 0.04 * math.cos(s["a"]); s["vy"] -= 0.04 * math.sin(s["a"])
+            s["vx"] -= 0.04 * math.cos(s["a"])
+            s["vy"] -= 0.04 * math.sin(s["a"])
 
     def _swept_hit(self, b: dict, k: dict) -> bool:
         """Does the bullet's path during this tick pass through the rock? (no tunnelling)"""
@@ -214,7 +221,7 @@ class AsteroidsScene(Scene):
             ring = r * (0.8 + 2.4 * u)
             pts = [(f["x"] + ring * math.cos(q * math.tau / 20), f["y"] + ring * math.sin(q * math.tau / 20))
                    for q in range(21)]
-            for p0, p1 in zip(pts, pts[1:]):
+            for p0, p1 in itertools.pairwise(pts):
                 cv.line(*p0, *p1, lw, lerp((255, 200, 90), (120, 40, 20), u))
         s = self.ship
         if s["alive"] or (s["respawn"] < 8 and tick % 2):               # blink while respawning
@@ -226,9 +233,9 @@ class AsteroidsScene(Scene):
                     flick = 0.8 + 0.5 * ((tick * 7) % 3) / 2
                     cv.poly([P(1.1, math.pi + 0.55), P(3.4 * flick, math.pi), P(1.1, math.pi - 0.55)], FLAME_OUT)
                     cv.poly([P(1.1, math.pi + 0.3), P(2.2 * flick, math.pi), P(1.1, math.pi - 0.3)], FLAME_IN)
-                nose, l, tail, r_ = P(2.8), P(2.2, 2.5), P(1.0, math.pi), P(2.2, -2.5)
-                cv.poly([nose, l, tail, r_], SHIP_FILL)
-                for p, q in ((nose, l), (l, tail), (tail, r_), (r_, nose)):
+                nose, left, tail, right = P(2.8), P(2.2, 2.5), P(1.0, math.pi), P(2.2, -2.5)
+                cv.poly([nose, left, tail, right], SHIP_FILL)
+                for p, q in ((nose, left), (left, tail), (tail, right), (right, nose)):
                     cv.line(*p, *q, lw, SHIP)
         dot = max(0.5, 0.7 / cv.scale)
         for b in self.bullets:

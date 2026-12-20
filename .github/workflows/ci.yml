@@ -24,5 +24,15 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install ./animated-fetch-core -e '.[dev]'
+      - name: Link core checkout for mypy
+        run: ln -s "$PWD/animated-fetch-core" "$PWD/../animated-fetch"
+      - name: Lint
+        run: python -m ruff check fetch_gallery tests
+      - name: Type check
+        run: python -m mypy fetch_gallery
       - name: Test
         run: python -m pytest -q
+      - name: Build distributions
+        run: python -m build
+      - name: Check distributions
+        run: python -m twine check dist/*
