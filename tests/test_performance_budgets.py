@@ -1,8 +1,4 @@
-"""Performance regression budgets for gallery scenes.
-
-Budgets are deliberately generous so slow CI runners do not flake, while still
-catching order-of-magnitude regressions.
-"""
+"""Rendering performance budgets."""
 
 from __future__ import annotations
 

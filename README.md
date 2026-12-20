@@ -13,8 +13,7 @@ animated-fetch --art pacman
 
 ## Demo
 
-A 24x80 asciinema recording lives in [`demo/demo.cast`](demo/demo.cast). Replay it with
-`asciinema play demo/demo.cast`, or record a fresh one with `scripts/record-demo.sh`.
+`asciinema play demo/demo.cast` replays the 80x24 recording. Re-record with `scripts/record-demo.sh`.
 
 For development from sibling checkouts:
 
