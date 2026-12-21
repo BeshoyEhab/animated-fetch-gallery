@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import random
 from typing import Any, ClassVar
 
 from animated_fetch.canvas import Canvas
@@ -29,11 +30,17 @@ class PacmanScene(Scene):
     width, height, focus_y = 64.0, 20.0, 10.0
     Y = 10.0
     R = 5.0
+    FRUIT_XS = (26.0, 38.0, 50.0)
+    FRUIT_KINDS = ("cherry", "strawberry")
 
     def __init__(self, seed: int | None = None) -> None:
+        self.seed = 0 if seed is None else seed
+        self.rng = random.Random(self.seed)
+        self.loop = -1
         self.reset()
 
     def reset(self) -> None:
+        self.loop += 1
         self.phase = "chase"                  # pac runs left with ghosts behind; then "feast"
         self.x = self.width - self.R           # visible from the very first frame
         self.dots = [x for x in range(14, 62, 4) if x < self.x - self.R]
@@ -45,6 +52,10 @@ class PacmanScene(Scene):
                  state="run", age=0) for i in range(len(GHOSTS))
         ]
         self.popups: list[dict[str, Any]] = []
+        self.fruit: dict[str, Any] | None = {
+            "x": self.rng.choice(self.FRUIT_XS),
+            "kind": self.FRUIT_KINDS[self.loop % 2],
+        }
         self.eaten = 0
         self.hold = 0                         # ticks left in the "all ghosts eaten" pause
         self.t = 0
@@ -54,6 +65,9 @@ class PacmanScene(Scene):
         if self.phase == "chase":
             self.x -= CHASE_SPEED
             self.dots = [d for d in self.dots if d < self.x - self.R]
+            if self.fruit is not None and self.x - self.R <= self.fruit["x"]:
+                self.popups.append(dict(x=self.fruit["x"], text="100", age=0))
+                self.fruit = None
             for g in self.ghosts:
                 g["x"] = self.x + g["dx"] + 0.5 * math.sin(self.t / 3 + g["dx"])
             if self.x - self.R <= PELLET_X:
@@ -97,15 +111,13 @@ class PacmanScene(Scene):
     def draw(self, cv: Canvas, tick: int) -> None:
         W, Y = self.width, self.Y
         lw = max(0.8, 1.3 / cv.scale)
-        for y in (Y - 7.2, Y + 7.2):                              # maze walls
-            cv.rect(0, y - lw / 2, W, lw, BLUE)
-        for y in (Y - 8.6, Y + 8.6):
-            cv.rect(0, y - lw / 2, W, lw, lerp(BLUE, (0, 0, 0), 0.4))
+        self._draw_maze(cv, lw)
         dot = max(0.7, 0.8)
         for d in self.dots:
             cv.rect(d - dot, Y - dot, 2 * dot, 2 * dot, (255, 200, 170))
         if self.pellet and (self.t // 3) % 2 == 0:
             cv.ellipse(PELLET_X, Y, 1.9, 1.9, (255, 200, 170))
+        self._draw_fruit(cv)
         for g in self.ghosts:
             self._ghost(cv, g)
         self._pac(cv)
@@ -113,6 +125,51 @@ class PacmanScene(Scene):
             tw = font.width(p["text"], 0.6)
             px = min(max(p["x"], tw / 2 + 0.5), W - tw / 2 - 0.5)
             font.text(cv, p["text"], px - tw / 2, Y - 5 - p["age"] * 0.25, 0.6, (80, 230, 230))
+
+    def _draw_maze(self, cv: Canvas, lw: float) -> None:
+        W, Y = self.width, self.Y
+        wall = max(lw, 0.9)
+        edge = lerp(BLUE, (0, 0, 0), 0.35)
+        for y in (Y - 8.6, Y + 8.6):                              # outer boundary
+            cv.rect(0, y - lw / 2, W, lw, edge)
+        for y, out in ((Y - 7.2, Y - 8.6), (Y + 7.2, Y + 8.6)):
+            x = 4.0
+            while x < W - 4.0:                                     # bricks with gaps and tee stubs
+                seg = min(7.2, W - 4.0 - x)
+                cv.rect(x, y - wall / 2, seg, wall, BLUE)
+                if seg > 4.0:
+                    stub_x = x + seg * 0.5
+                    cv.rect(stub_x - wall / 2, min(y, out), wall, abs(out - y), BLUE)
+                x += seg + 1.4
+        for x in (0.6, W - 0.6 - wall):                            # tunnel mouths at both ends
+            cv.rect(x, Y - 8.6, wall, 3.3, edge)
+            cv.rect(x, Y + 5.3, wall, 3.3, edge)
+        hx0, hx1, hy0, hy1 = 0.8, 4.4, Y - 3.4, Y + 3.4            # ghost house off the lane
+        cv.rect(hx0, hy0, hx1 - hx0, wall, BLUE)
+        cv.rect(hx0, hy1 - wall, hx1 - hx0, wall, BLUE)
+        cv.rect(hx0, hy0, wall, hy1 - hy0, BLUE)
+        door = 1.1
+        cv.rect(hx1 - wall, hy0, wall, (Y - door) - hy0, BLUE)
+        cv.rect(hx1 - wall, Y + door, wall, hy1 - (Y + door), BLUE)
+
+    def _draw_fruit(self, cv: Canvas) -> None:
+        if self.fruit is None:
+            return
+        x, Y = self.fruit["x"], self.Y
+        red, green = (235, 35, 55), (60, 190, 70)
+        if self.fruit["kind"] == "cherry":
+            cv.line(x - 0.8, Y + 0.8, x + 0.3, Y - 1.5, 0.45, green)
+            cv.line(x + 0.9, Y + 1.0, x + 0.3, Y - 1.5, 0.45, green)
+            cv.ellipse(x + 1.1, Y - 1.4, 0.8, 0.4, green)
+            for cx, cy in ((x - 0.9, Y + 0.9), (x + 0.9, Y + 1.1)):
+                cv.ellipse(cx, cy, 1.05, 1.05, red)
+        else:
+            cv.poly([(x, Y + 1.9), (x - 1.7, Y + 0.2), (x - 1.8, Y - 0.7),
+                     (x - 0.9, Y - 1.2), (x, Y - 0.9), (x + 0.9, Y - 1.2),
+                     (x + 1.8, Y - 0.7), (x + 1.7, Y + 0.2)], red)
+            cv.poly([(x - 1.4, Y - 1.1), (x, Y - 2.0), (x + 1.4, Y - 1.1), (x, Y - 0.6)], green)
+            for sx, sy in ((-0.8, 0.2), (0.7, 0.3), (0.0, 1.0)):
+                cv.ellipse(x + sx, Y + sy, 0.28, 0.36, (255, 235, 180))
 
     def _pac(self, cv: Canvas) -> None:
         mouth = abs(math.sin(self.t * 0.9)) * 0.75                 # radians, opens and closes

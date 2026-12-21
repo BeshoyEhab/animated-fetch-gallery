@@ -203,6 +203,37 @@ def test_pacman_fleeing_ghosts_keep_clear_of_the_right_edge():
                     assert g["x"] <= scene.width - body_radius - 1.0, (t, g)
 
 
+def test_pacman_draws_maze_walls_and_a_bonus_fruit():
+    scene = make_scene("pacman", seed=4)
+    assert scene.fruit is not None and scene.fruit["kind"] in {"cherry", "strawberry"}
+    cv = Canvas(128, 40, scene.width, scene.height)
+    scene.draw(cv, 0)
+    blue = sum(1 for row in cv.rows for c in row if c == (34, 34, 230))
+    red = sum(1 for row in cv.rows for c in row
+              if c and c[0] > 170 and c[0] > c[2] + 60)
+    assert blue > 100 and red > 0
+
+
+def test_pacman_collects_the_fruit_and_shows_a_100_popup():
+    scene = make_scene("pacman", seed=4)
+    fruit = dict(scene.fruit)
+    for t in range(1, 120):
+        scene.step(t)
+        if scene.fruit is None:
+            break
+    assert scene.fruit is None
+    assert any(p["text"] == "100" and abs(p["x"] - fruit["x"]) < 0.01 for p in scene.popups)
+
+
+def test_pacman_fruit_alternates_between_loops():
+    scene = make_scene("pacman", seed=4)
+    kinds = [scene.fruit["kind"]]
+    for _ in range(2):
+        scene.reset()
+        kinds.append(scene.fruit["kind"])
+    assert set(kinds) == {"cherry", "strawberry"}
+
+
 def _components(cv):
     pts = {(i, j) for j, row in enumerate(cv.rows) for i, c in enumerate(row) if c is not None}
     count = 0
