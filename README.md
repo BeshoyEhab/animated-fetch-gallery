@@ -25,10 +25,10 @@ python -m pytest -q
 | Scene | What it is |
 |---|---|
 | `mug-python` `mug-rust` `mug-javascript` `mug-typescript` `mug-go` | The framework mug wearing a language logo. Works with `-o view=top` (the logo becomes latte art). |
-| `comet` | One big fiery comet that holds still while its flames flicker and flow, sized so a logo fits in its head. |
+| `comet` | One big fiery comet flying a gentle loop, tail streaming behind, with a pulsing corona and drifting embers; sized so a logo fits in its head. |
 | `os-arch` `os-windows` `os-apple` | OS logos spinning like a coin, with a shadow. |
-| `asteroids` | Autopilot ship leads its shots, splits rocks, survives collisions, starts new waves. |
-| `pacman` | Attract mode: eat dots with two ghosts behind you, grab the power pellet, then powered-up Pac-Man chases the frightened ghosts down from behind (200, 400), repeat. |
+| `asteroids` | Autopilot ship with a recharging shield splits rocks, shoots down a firing flying saucer and starts new waves. |
+| `pacman` | Attract mode in a brick maze: eat dots with two ghosts behind you, grab the power pellet, chase the frightened ghosts down (200, 400), collect a bonus fruit (100) each loop, repeat. |
 
 | comet | asteroids | pacman | os-arch | mug-rust |
 |---|---|---|---|---|
