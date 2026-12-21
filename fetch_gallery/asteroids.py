@@ -22,6 +22,9 @@ FLAME_OUT, FLAME_IN = (70, 150, 255), (210, 244, 255)
 BANNER = (120, 225, 255)
 BANNER_TICKS = 22
 FLASH_TICKS = 7
+SHIELD = (110, 235, 255)
+SHIELD_TICKS = 45
+SHIELD_GRACE = 10
 
 
 def _wrap_delta(d: float, size: float) -> float:
@@ -52,6 +55,10 @@ class AsteroidsScene(Scene):
         self.thrust_hold = 0
         self.wave = 1
         self.banner: dict | None = None
+        self.shield_ready = True
+        self.shield_recharge = 0
+        self.grace = 0
+        self.t = 0
         self._spawn_rocks()
 
     def _spawn_rocks(self) -> None:
@@ -81,9 +88,40 @@ class AsteroidsScene(Scene):
             self.debris.append(dict(x=x, y=y, vx=math.cos(a) * self.rng.uniform(0.2, 0.7),
                                     vy=math.sin(a) * self.rng.uniform(0.2, 0.7), age=0))
 
+    def _break_shield(self, x: float, y: float) -> None:
+        self.shield_ready = False
+        self.shield_recharge = SHIELD_TICKS
+        self.grace = SHIELD_GRACE
+        self.flashes.append(dict(x=x, y=y, age=0, r=3.4, shield=True))
+
+    def _split_rock(self, k: dict, away_from: tuple[float, float] | None = None) -> None:
+        self.rocks.remove(k)
+        if k["size"] <= 1:
+            return
+        W, H = self.width, self.height
+        for sign in (-1, 1):
+            child = self._rock(k["x"], k["y"], k["size"] - 1)
+            if away_from is not None:
+                ax = _wrap_delta(k["x"] - away_from[0], W)
+                ay = _wrap_delta(k["y"] - away_from[1], H)
+                angle = math.atan2(ay, ax) if math.hypot(ax, ay) > 1e-6 else -math.pi / 2
+                ux, uy = math.cos(angle), math.sin(angle)
+                heading = angle + 0.55 * sign
+                child["vx"], child["vy"] = 0.38 * math.cos(heading), 0.38 * math.sin(heading)
+                child["x"] = (k["x"] + ux * 1.6 - uy * sign * 0.8) % W
+                child["y"] = (k["y"] + uy * 1.6 + ux * sign * 0.8) % H
+            self.rocks.append(child)
+
     # ---- simulation ----
     def step(self, tick: int) -> None:
         W, H = self.width, self.height
+        self.t = tick
+        if self.grace > 0:
+            self.grace -= 1
+        if self.shield_recharge > 0:
+            self.shield_recharge -= 1
+            if self.shield_recharge == 0:
+                self.shield_ready = True
         for k in self.rocks:
             k["x"], k["y"], k["a"] = (k["x"] + k["vx"]) % W, (k["y"] + k["vy"]) % H, k["a"] + k["spin"]
         s = self.ship
@@ -93,6 +131,7 @@ class AsteroidsScene(Scene):
             s["respawn"] -= 1
             if s["respawn"] <= 0:
                 s.update(x=W / 2, y=H / 2, vx=0.0, vy=0.0, alive=True)
+                self.shield_ready, self.shield_recharge, self.grace = True, 0, 0
         for b in self.bullets:
             b["x"], b["y"], b["life"] = (b["x"] + b["vx"]) % W, (b["y"] + b["vy"]) % H, b["life"] - 1
         self._collide()
@@ -163,24 +202,50 @@ class AsteroidsScene(Scene):
 
     def _collide(self) -> None:
         W, H = self.width, self.height
+        s = self.ship
+        if s["alive"] and self.grace == 0:
+            for k in list(self.rocks):
+                if math.hypot(_wrap_delta(k["x"] - s["x"], W), _wrap_delta(k["y"] - s["y"], H)) < RADIUS[k["size"]] + 1.2:
+                    if self.shield_ready:
+                        self._break_shield(s["x"], s["y"])
+                        self._split_rock(k, away_from=(s["x"], s["y"]))
+                    else:
+                        s["alive"], s["respawn"] = False, 22
+                        self._boom(s["x"], s["y"], 10)
+                    break
         for b in list(self.bullets):
             for k in list(self.rocks):
                 if self._swept_hit(b, k):
-                    self.rocks.remove(k)
                     b["life"] = 0
                     self._boom(k["x"], k["y"], 5 + 2 * k["size"])
-                    if k["size"] > 1:
-                        self.rocks += [self._rock(k["x"], k["y"], k["size"] - 1) for _ in range(2)]
-                    break
-        s = self.ship
-        if s["alive"]:
-            for k in self.rocks:
-                if math.hypot(_wrap_delta(k["x"] - s["x"], W), _wrap_delta(k["y"] - s["y"], H)) < RADIUS[k["size"]] + 1.2:
-                    s["alive"], s["respawn"] = False, 22
-                    self._boom(s["x"], s["y"], 10)
+                    self._split_rock(k)
                     break
 
     # ---- drawing ----
+    def _draw_shield(self, cv: Canvas, tick: int, lw: float) -> None:
+        s = self.ship
+        if not s["alive"]:
+            return
+        if self.shield_ready:
+            pulse = 0.25 + 0.25 * math.sin(tick * 0.35)
+            col = lerp(SHIELD, (160, 245, 255), pulse)
+            radius = 4.0 + 0.25 * math.sin(tick * 0.35)
+        elif self.shield_recharge > 0:
+            if (tick // 2) % 2 == 0:
+                return
+            col = lerp((30, 90, 120), (90, 200, 230), 0.5)
+            radius = 4.0
+        else:
+            return
+        for cx, cy in self._copies(s["x"], s["y"], radius + 1.0):
+            for k in range(12):
+                a0 = k * math.tau / 12
+                a1 = a0 + math.tau / 12 * 0.64
+                pts = [(cx + radius * math.cos(a0 + (a1 - a0) * q / 4),
+                        cy + radius * math.sin(a0 + (a1 - a0) * q / 4)) for q in range(5)]
+                for p0, p1 in itertools.pairwise(pts):
+                    cv.line(*p0, *p1, lw * 1.2, col)
+
     def _copies(self, x: float, y: float, margin: float):
         """Yield (x, y) for the object and for any wrapped copy that pokes into the view."""
         W, H = self.width, self.height
@@ -215,6 +280,14 @@ class AsteroidsScene(Scene):
         for f in self.flashes:                                          # fireball plus an expanding ring
             u = f["age"] / FLASH_TICKS
             r = f["r"]
+            if f.get("shield"):
+                cv.glow(f["x"], f["y"], r * (1.5 + 1.6 * u), r * (1.5 + 1.6 * u), (150, 240, 255), 0.7 * (1 - u))
+                ring = r * (0.7 + 2.2 * u)
+                pts = [(f["x"] + ring * math.cos(q * math.tau / 20), f["y"] + ring * math.sin(q * math.tau / 20))
+                       for q in range(21)]
+                for p0, p1 in itertools.pairwise(pts):
+                    cv.line(*p0, *p1, lw, lerp((170, 245, 255), (30, 80, 140), u))
+                continue
             cv.glow(f["x"], f["y"], r * (1.6 + 1.4 * u), r * (1.6 + 1.4 * u), (255, 120, 30), 0.8 * (1 - u))
             cv.ellipse(f["x"], f["y"], r * 0.9 * (1 - u) + 0.3, r * 0.9 * (1 - u) + 0.3,
                        lerp((255, 244, 190), (255, 150, 50), u))
@@ -223,6 +296,7 @@ class AsteroidsScene(Scene):
                    for q in range(21)]
             for p0, p1 in itertools.pairwise(pts):
                 cv.line(*p0, *p1, lw, lerp((255, 200, 90), (120, 40, 20), u))
+        self._draw_shield(cv, tick, lw)
         s = self.ship
         if s["alive"] or (s["respawn"] < 8 and tick % 2):               # blink while respawning
             a = s["a"]

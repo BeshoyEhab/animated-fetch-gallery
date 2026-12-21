@@ -520,6 +520,47 @@ def test_asteroids_new_wave_shows_a_banner():
         pytest.fail("no new wave started")
 
 
+def test_asteroids_shield_absorbs_a_hit_and_recharges():
+    scene = make_scene("asteroids", seed=2)
+    scene.saucer = None
+    scene.saucer_timer = 10**9
+    scene.rocks = [scene._rock(scene.ship["x"], scene.ship["y"], 2)]
+    scene.bullets, scene.debris, scene.flashes = [], [], []
+    scene.step(1)
+    assert scene.ship["alive"] is True
+    assert scene.shield_ready is False and scene.shield_recharge > 0 and scene.grace > 0
+    assert scene.rocks
+    for k in scene.rocks:
+        assert math.hypot(k["x"] - scene.ship["x"], k["y"] - scene.ship["y"]) > 0.5
+    for _ in range(scene.shield_recharge + 1):
+        scene.step(scene.t + 1)
+    assert scene.shield_ready is True and scene.grace == 0
+
+
+def test_asteroids_hit_while_shield_is_down_kills_the_ship():
+    scene = make_scene("asteroids", seed=2)
+    scene.saucer = None
+    scene.saucer_timer = 10**9
+    scene.shield_ready, scene.shield_recharge, scene.grace = False, 99, 0
+    scene.rocks = [scene._rock(scene.ship["x"], scene.ship["y"], 2)]
+    scene.bullets, scene.debris, scene.flashes = [], [], []
+    scene.step(1)
+    assert scene.ship["alive"] is False and scene.ship["respawn"] > 0
+
+
+def test_asteroids_draws_a_shield_ring_around_the_ship():
+    scene = make_scene("asteroids", seed=2)
+    scene.rocks, scene.debris, scene.flashes, scene.bullets = [], [], [], []
+    scene.ship.update(alive=True, respawn=0, thrust=False)
+    cv = Canvas(128, 80, scene.width, scene.height)
+    scene.draw(cv, 0)
+    cx, cy = scene.ship["x"] * cv.sx, scene.ship["y"] * cv.sy
+    ring = sum(1 for j, row in enumerate(cv.rows) for i, c in enumerate(row)
+               if c and c[1] > 160 and c[2] > 180 and c[0] < 140
+               and 6.0 < math.hypot(i + 0.5 - cx, j + 0.5 - cy) < 11.0)
+    assert ring > 20
+
+
 def test_text_logos_are_centred_in_their_bitmaps():
     def centre(points, bmp):
         xs = [i for i, _ in points]
