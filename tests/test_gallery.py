@@ -561,6 +561,66 @@ def test_asteroids_draws_a_shield_ring_around_the_ship():
     assert ring > 20
 
 
+def test_asteroids_saucer_enters_fires_and_leaves():
+    scene = make_scene("asteroids", seed=2)
+    for t in range(1, 400):
+        scene.step(t)
+        if scene.saucer is not None:
+            break
+    assert scene.saucer is not None
+    start_x = scene.saucer["x"]
+    fired = False
+    for t in range(400, 900):
+        scene.step(t)
+        fired = fired or bool(scene.saucer_shots)
+        if scene.saucer is None:
+            break
+    else:
+        pytest.fail("saucer never left")
+    assert abs(scene.saucer["x"] - start_x) > 2 if scene.saucer else True
+    assert fired and scene.saucer_timer > 0
+
+
+def test_asteroids_player_bullet_destroys_saucer_for_a_bonus():
+    scene = make_scene("asteroids", seed=2)
+    scene.rocks, scene.bullets, scene.debris, scene.flashes = [], [], [], []
+    scene._spawn_saucer()
+    scene.saucer.update(x=32.0, y=20.0, vx=0.0)
+    scene.bullets = [dict(x=31.0, y=20.0, vx=0.0, vy=0.0, life=10)]
+    scene._collide()
+    assert scene.saucer is None
+    assert scene.saucer_bonus and scene.saucer_bonus["text"] == "300"
+
+
+def test_asteroids_saucer_shot_hits_a_rock():
+    scene = make_scene("asteroids", seed=2)
+    scene.rocks = [scene._rock(32.0, 20.0, 3)]
+    scene.bullets, scene.debris, scene.flashes = [], [], []
+    scene.saucer_shots = [dict(x=32.0, y=20.0, vx=0.0, vy=0.0, life=10)]
+    scene._collide()
+    assert not any(k["size"] == 3 for k in scene.rocks)
+    assert scene.saucer_shots == []
+
+
+def test_asteroids_saucer_shot_breaks_the_shield():
+    scene = make_scene("asteroids", seed=2)
+    scene.rocks, scene.bullets, scene.debris, scene.flashes = [], [], [], []
+    scene.saucer_shots = [dict(x=scene.ship["x"], y=scene.ship["y"], vx=0.0, vy=0.0, life=10)]
+    scene._collide()
+    assert scene.ship["alive"] is True
+    assert scene.shield_ready is False and scene.grace > 0
+    assert scene.saucer_shots == []
+
+
+def test_asteroids_saucer_shot_after_grace_kills_an_unshielded_ship():
+    scene = make_scene("asteroids", seed=2)
+    scene.rocks, scene.bullets, scene.debris, scene.flashes = [], [], [], []
+    scene.shield_ready, scene.shield_recharge, scene.grace = False, 99, 0
+    scene.saucer_shots = [dict(x=scene.ship["x"], y=scene.ship["y"], vx=0.0, vy=0.0, life=10)]
+    scene._collide()
+    assert scene.ship["alive"] is False and scene.ship["respawn"] > 0
+
+
 def test_text_logos_are_centred_in_their_bitmaps():
     def centre(points, bmp):
         xs = [i for i, _ in points]

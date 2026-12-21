@@ -25,6 +25,12 @@ FLASH_TICKS = 7
 SHIELD = (110, 235, 255)
 SHIELD_TICKS = 45
 SHIELD_GRACE = 10
+SAUCER_PERIOD = 90
+SAUCER_FIRE_EVERY = 7
+SAUCER_SPEED = 0.8
+SAUCER_BONUS = 300
+SAUCER_SHOT_SPEED = 1.3
+SAUCER_SHOT_LIFE = 18
 
 
 def _wrap_delta(d: float, size: float) -> float:
@@ -37,7 +43,8 @@ class AsteroidsScene(Scene):
     width, height, focus_y = 64.0, 40.0, 20.0
 
     def __init__(self, seed: int | None = None, rocks: int = 5) -> None:
-        self.rng = random.Random(seed)
+        self.seed = 0 if seed is None else seed
+        self.rng = random.Random(self.seed)
         self.n_rocks = rocks
         crng = random.Random(7)                  # decoration uses its own RNG so gameplay stays reproducible
         self.stars = [(crng.uniform(0, self.width), crng.uniform(0, self.height), crng.random())
@@ -59,6 +66,10 @@ class AsteroidsScene(Scene):
         self.shield_recharge = 0
         self.grace = 0
         self.t = 0
+        self.saucer: dict | None = None
+        self.saucer_timer = 40
+        self.saucer_shots: list[dict] = []
+        self.saucer_bonus: dict | None = None
         self._spawn_rocks()
 
     def _spawn_rocks(self) -> None:
@@ -112,6 +123,37 @@ class AsteroidsScene(Scene):
                 child["y"] = (k["y"] + uy * 1.6 + ux * sign * 0.8) % H
             self.rocks.append(child)
 
+    def _spawn_saucer(self) -> None:
+        from_left = self.rng.random() < 0.5
+        self.saucer = dict(
+            x=-4.0 if from_left else self.width + 4.0,
+            y=self.rng.choice((8.0, 12.0, 28.0, 32.0)),
+            vx=SAUCER_SPEED if from_left else -SAUCER_SPEED,
+            fire=SAUCER_FIRE_EVERY,
+        )
+
+    def _step_saucer(self) -> None:
+        sc = self.saucer
+        if sc is None:
+            return
+        sc["x"] += sc["vx"]
+        if (sc["vx"] > 0 and sc["x"] > self.width + 4.0) or (sc["vx"] < 0 and sc["x"] < -4.0):
+            self.saucer = None
+            self.saucer_timer = SAUCER_PERIOD
+            return
+        s = self.ship
+        if not s["alive"]:
+            return
+        sc["fire"] -= 1
+        if sc["fire"] > 0:
+            return
+        sc["fire"] = SAUCER_FIRE_EVERY
+        dx, dy = s["x"] - sc["x"], s["y"] - sc["y"]
+        d = math.hypot(dx, dy) or 1.0
+        self.saucer_shots.append(dict(x=sc["x"], y=sc["y"],
+                                      vx=SAUCER_SHOT_SPEED * dx / d, vy=SAUCER_SHOT_SPEED * dy / d,
+                                      life=SAUCER_SHOT_LIFE))
+
     # ---- simulation ----
     def step(self, tick: int) -> None:
         W, H = self.width, self.height
@@ -134,8 +176,21 @@ class AsteroidsScene(Scene):
                 self.shield_ready, self.shield_recharge, self.grace = True, 0, 0
         for b in self.bullets:
             b["x"], b["y"], b["life"] = (b["x"] + b["vx"]) % W, (b["y"] + b["vy"]) % H, b["life"] - 1
+        for shot in self.saucer_shots:
+            shot["x"] += shot["vx"]
+            shot["y"] += shot["vy"]
+            shot["life"] -= 1
+        self.saucer_shots = [sh for sh in self.saucer_shots if sh["life"] > 0
+                             and -2 <= sh["x"] <= W + 2 and -2 <= sh["y"] <= H + 2]
+        if self.saucer is not None:
+            self._step_saucer()
+        if self.saucer is None:
+            self.saucer_timer -= 1
+            if self.saucer_timer <= 0:
+                self._spawn_saucer()
         self._collide()
         self.bullets = [b for b in self.bullets if b["life"] > 0]
+        self.saucer_shots = [sh for sh in self.saucer_shots if sh["life"] > 0]
         for d in self.debris:
             d["x"] += d["vx"]
             d["y"] += d["vy"]
@@ -148,6 +203,10 @@ class AsteroidsScene(Scene):
             self.banner["age"] += 1
             if self.banner["age"] >= BANNER_TICKS:
                 self.banner = None
+        if self.saucer_bonus:
+            self.saucer_bonus["age"] += 1
+            if self.saucer_bonus["age"] >= BANNER_TICKS:
+                self.saucer_bonus = None
         if not self.rocks:
             self.wave_timer += 1
             if self.wave_timer > 15:
@@ -167,23 +226,29 @@ class AsteroidsScene(Scene):
         s["vy"] *= 0.97
         self.thrust_hold = max(0, self.thrust_hold - 1)
         s["thrust"] = self.thrust_hold > 0
-        if not self.rocks:
-            return
         def dist(k):
             return math.hypot(_wrap_delta(k["x"] - s["x"], W), _wrap_delta(k["y"] - s["y"], H))
-        tgt = min(self.rocks, key=dist)
+        tgt = None
+        if self.saucer is not None and dist(self.saucer) <= 34:
+            tgt = self.saucer
+        elif self.rocks:
+            tgt = min(self.rocks, key=dist)
+        if tgt is None:
+            return
         dx, dy = _wrap_delta(tgt["x"] - s["x"], W), _wrap_delta(tgt["y"] - s["y"], H)
+        tgt_vy = tgt.get("vy", 0.0)
         for _ in range(2):                       # lead the target: aim where it will be when the bullet arrives
             t_hit = math.hypot(dx, dy) / 2.4
             dx = _wrap_delta(tgt["x"] + tgt["vx"] * t_hit - s["x"], W)
-            dy = _wrap_delta(tgt["y"] + tgt["vy"] * t_hit - s["y"], H)
+            dy = _wrap_delta(tgt["y"] + tgt_vy * t_hit - s["y"], H)
         want = math.atan2(dy, dx)
         diff = (want - s["a"] + math.pi) % math.tau - math.pi
         s["a"] += max(-0.45, min(0.45, diff))
         if abs(diff) > 0.3:                      # swinging round to a new target: burn the thruster
             self.thrust_hold = max(self.thrust_hold, 3)
         self.cooldown -= 1
-        tolerance = max(0.05, math.atan2(RADIUS[tgt["size"]] * 0.7, max(dist(tgt), 1.0)))
+        target_radius = 2.4 if tgt is self.saucer else RADIUS[tgt["size"]]
+        tolerance = max(0.05, math.atan2(target_radius * 0.7, max(dist(tgt), 1.0)))
         if abs(diff) < tolerance and self.cooldown <= 0 and math.hypot(dx, dy) < 34:
             self.bullets.append(dict(x=s["x"] + 2.6 * math.cos(s["a"]), y=s["y"] + 2.6 * math.sin(s["a"]),
                                      vx=2.4 * math.cos(s["a"]), vy=2.4 * math.sin(s["a"]), life=14))
@@ -192,23 +257,58 @@ class AsteroidsScene(Scene):
             s["vx"] -= 0.04 * math.cos(s["a"])
             s["vy"] -= 0.04 * math.sin(s["a"])
 
-    def _swept_hit(self, b: dict, k: dict) -> bool:
-        """Does the bullet's path during this tick pass through the rock? (no tunnelling)"""
-        x1, y1 = _wrap_delta(b["x"] - k["x"], self.width), _wrap_delta(b["y"] - k["y"], self.height)
+    def _swept_circle(self, b: dict, x: float, y: float, radius: float) -> bool:
+        """Does the shot's path during this tick pass through the circle? (no tunnelling)"""
+        x1, y1 = _wrap_delta(b["x"] - x, self.width), _wrap_delta(b["y"] - y, self.height)
         x0, y0 = x1 - b["vx"], y1 - b["vy"]
         sx, sy = x1 - x0, y1 - y0
-        t = max(0.0, min(1.0, -(x0 * sx + y0 * sy) / (sx * sx + sy * sy)))
-        return math.hypot(x0 + t * sx, y0 + t * sy) < RADIUS[k["size"]] * 0.95
+        speed2 = sx * sx + sy * sy
+        t = 0.0 if speed2 == 0 else max(0.0, min(1.0, -(x0 * sx + y0 * sy) / speed2))
+        return math.hypot(x0 + t * sx, y0 + t * sy) < radius
+
+    def _swept_hit(self, b: dict, k: dict) -> bool:
+        return self._swept_circle(b, k["x"], k["y"], RADIUS[k["size"]] * 0.95)
 
     def _collide(self) -> None:
         W, H = self.width, self.height
         s = self.ship
+        if self.saucer is not None:
+            for b in list(self.bullets):
+                if self._swept_circle(b, self.saucer["x"], self.saucer["y"], 2.4):
+                    sc = self.saucer
+                    self.saucer = None
+                    self.saucer_timer = SAUCER_PERIOD
+                    self._boom(sc["x"], sc["y"], 6)
+                    self.saucer_bonus = dict(text=str(SAUCER_BONUS), x=sc["x"], y=sc["y"], age=0)
+                    b["life"] = 0
+                    break
         if s["alive"] and self.grace == 0:
             for k in list(self.rocks):
                 if math.hypot(_wrap_delta(k["x"] - s["x"], W), _wrap_delta(k["y"] - s["y"], H)) < RADIUS[k["size"]] + 1.2:
                     if self.shield_ready:
                         self._break_shield(s["x"], s["y"])
                         self._split_rock(k, away_from=(s["x"], s["y"]))
+                    else:
+                        s["alive"], s["respawn"] = False, 22
+                        self._boom(s["x"], s["y"], 10)
+                    break
+        for shot in list(self.saucer_shots):
+            if shot["life"] <= 0:
+                continue
+            for k in list(self.rocks):
+                if self._swept_circle(shot, k["x"], k["y"], RADIUS[k["size"]] * 0.95):
+                    shot["life"] = 0
+                    self._boom(k["x"], k["y"], 5 + 2 * k["size"])
+                    self._split_rock(k)
+                    break
+        if s["alive"] and self.grace == 0:
+            for shot in list(self.saucer_shots):
+                if shot["life"] <= 0:
+                    continue
+                if math.hypot(shot["x"] - s["x"], shot["y"] - s["y"]) < 2.2:
+                    shot["life"] = 0
+                    if self.shield_ready:
+                        self._break_shield(s["x"], s["y"])
                     else:
                         s["alive"], s["respawn"] = False, 22
                         self._boom(s["x"], s["y"], 10)
@@ -220,8 +320,26 @@ class AsteroidsScene(Scene):
                     self._boom(k["x"], k["y"], 5 + 2 * k["size"])
                     self._split_rock(k)
                     break
+        self.saucer_shots = [shot for shot in self.saucer_shots if shot["life"] > 0]
 
     # ---- drawing ----
+    def _draw_saucer(self, cv: Canvas, tick: int, lw: float) -> None:
+        if self.saucer is None:
+            return
+        sc = self.saucer
+        for cx, cy in self._copies(sc["x"], sc["y"], 6.0):
+            hull = [(cx - 4.4, cy), (cx - 2.7, cy + 1.25), (cx + 2.7, cy + 1.25), (cx + 4.4, cy),
+                    (cx + 2.3, cy - 1.05), (cx - 2.3, cy - 1.05)]
+            cv.poly(hull, (88, 100, 124))
+            cv.ellipse(cx, cy - 1.15, 1.9, 1.05, (160, 205, 232))
+            cv.line(cx - 1.1, cy - 1.6, cx + 0.9, cy - 1.6, lw, (225, 245, 255))
+            for i in range(5):
+                blink = (tick // 3 + i) % 2 == 0
+                cv.ellipse(cx - 3.0 + i * 1.5, cy + 0.35, 0.36, 0.36,
+                           (255, 196, 82) if blink else (255, 108, 46))
+            for p0, p1 in itertools.pairwise([*hull, hull[0]]):
+                cv.line(*p0, *p1, lw, (222, 232, 246))
+
     def _draw_shield(self, cv: Canvas, tick: int, lw: float) -> None:
         s = self.ship
         if not s["alive"]:
@@ -296,6 +414,7 @@ class AsteroidsScene(Scene):
                    for q in range(21)]
             for p0, p1 in itertools.pairwise(pts):
                 cv.line(*p0, *p1, lw, lerp((255, 200, 90), (120, 40, 20), u))
+        self._draw_saucer(cv, tick, lw)
         self._draw_shield(cv, tick, lw)
         s = self.ship
         if s["alive"] or (s["respawn"] < 8 and tick % 2):               # blink while respawning
@@ -317,12 +436,25 @@ class AsteroidsScene(Scene):
                 if b["life"] >= 13:                                      # muzzle flash on the first frames
                     cv.glow(cx, cy, 2.4, 2.4, (170, 235, 255), 0.7)
                 cv.ellipse(cx, cy, dot, dot, (235, 252, 255))
+        for shot in self.saucer_shots:
+            for cx, cy in self._copies(shot["x"], shot["y"], 2.0):
+                cv.glow(cx, cy, 2.2, 2.2, (255, 140, 40), 0.55)
+                cv.line(cx - shot["vx"] * 1.6, cy - shot["vy"] * 1.6, cx, cy, lw, (255, 150, 60))
+                cv.ellipse(cx, cy, dot * 1.35, dot * 1.35, (255, 194, 96))
         if self.banner:
             text = self.banner["text"]
             fade = min(1.0, (BANNER_TICKS - self.banner["age"]) / 8)
             cell = 0.9
             tw = font.width(text, cell)
             font.text(cv, text, (self.width - tw) / 2, 6.0, cell, scale(BANNER, fade))
+        if self.saucer_bonus:
+            bonus = self.saucer_bonus
+            fade = min(1.0, (BANNER_TICKS - bonus["age"]) / 8)
+            cell = 0.9
+            tw = font.width(bonus["text"], cell)
+            bx = min(max(bonus["x"] - tw / 2, 1.0), self.width - tw - 1.0)
+            by = max(0.5, bonus["y"] - 6.0 - bonus["age"] * 0.2)
+            font.text(cv, bonus["text"], bx, by, cell, scale((120, 235, 255), fade))
 
 
 def asteroids(**opts):
