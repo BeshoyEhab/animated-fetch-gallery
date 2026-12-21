@@ -234,21 +234,23 @@ def test_pacman_fruit_alternates_between_loops():
     assert set(kinds) == {"cherry", "strawberry"}
 
 
-def _components(cv):
+def _component_sizes(cv):
     pts = {(i, j) for j, row in enumerate(cv.rows) for i, c in enumerate(row) if c is not None}
-    count = 0
+    sizes = []
     while pts:
-        count += 1
+        size = 0
         stack = [pts.pop()]
         while stack:
             i, j = stack.pop()
+            size += 1
             for di in (-1, 0, 1):
                 for dj in (-1, 0, 1):
                     q = (i + di, j + dj)
                     if q in pts:
                         pts.remove(q)
                         stack.append(q)
-    return count
+        sizes.append(size)
+    return sorted(sizes, reverse=True)
 
 
 def test_comet_is_one_large_fiery_body_with_a_logo_in_its_head():
@@ -268,14 +270,13 @@ def test_comet_is_one_large_fiery_body_with_a_logo_in_its_head():
         plain_painted = [(i, j, c) for j, row in enumerate(plain.rows) for i, c in enumerate(row) if c is not None]
         if painted:
             seen += 1
-            biggest = max(biggest, len(painted))
-            # one connected comet, no shower of separate stars
-            assert _components(cv) == 1, t
+            sizes = _component_sizes(cv)
+            biggest = max(biggest, sizes[0])
             # warm fire colour is present
             if any(c[0] > 180 and c[0] > c[2] + 60 for _, _, c in painted):
                 warm_frames += 1
         if plain_painted:
-            assert _components(plain) == 1, t
+            assert _component_sizes(plain)[0] >= 3500, t
             blues_in_plain += sum(c[2] > c[0] + 30 and c[2] > 110 for _, _, c in plain_painted)
             assert all(not (c[2] > c[0] + 30 and c[2] > 110) for _, _, c in plain_painted), t
         blues = [(i, j) for i, j, c in painted if c[2] > c[0] + 30 and c[2] > 110]
@@ -338,27 +339,39 @@ def test_os_logo_scene_can_swap_its_symbol_or_show_a_plain_orb():
     assert max(widths) > 3 * min(widths) + 1
 
 
-def test_comet_head_stays_still_while_the_fire_moves():
+def test_comet_head_flies_in_a_closed_loop():
     scene = make_scene("comet", seed=1)
+    points = []
+    for t in range(0, scene.FLIGHT_PERIOD + 1, 20):
+        scene.step(t)
+        points.append((scene.x, scene.y))
+    assert max(math.dist(points[0], p) for p in points) > 1.5
+    assert math.dist(points[0], points[-1]) < 0.05
+    assert 0 < scene.x < scene.width and 0 < scene.y < scene.height
 
-    def frame(t):
-        cv = Canvas(132, 102, scene.width, scene.height)
-        scene.draw(cv, t)
-        return cv
 
-    def blue_box(cv):
-        pts = [(i, j) for j, row in enumerate(cv.rows) for i, c in enumerate(row)
-               if c is not None and c[2] > c[0] + 30 and c[2] > 110]
-        xs, ys = [i for i, _ in pts], [j for _, j in pts]
-        return min(xs), min(ys), max(xs), max(ys)
+def test_comet_tail_trails_opposite_travel_and_stays_in_frame():
+    scene = make_scene("comet", seed=1)
+    for t in range(0, scene.FLIGHT_PERIOD, 5):
+        scene.step(t)
+        speed = math.hypot(scene.vx, scene.vy)
+        if speed > 0.01:
+            assert (scene.TX * scene.vx + scene.TY * scene.vy) / speed < -0.9
+        tip_x = scene.x + scene.TX * scene.tail_len
+        tip_y = scene.y + scene.TY * scene.tail_len
+        assert 0 <= tip_x <= scene.width and 0 <= tip_y <= scene.height
+        assert scene.tail_len <= scene.TAIL
 
-    frames = [frame(t) for t in (0, 17, 41, 73)]
-    boxes = [blue_box(cv) for cv in frames]
-    assert all(box == boxes[0] for box in boxes), boxes
-    # the tail (upper-right, away from the head) must still flicker and flow
-    changed = sum(1 for j in range(0, 55) for i in range(100, 132)
-                  if frames[0].rows[j][i] != frames[1].rows[j][i])
-    assert changed > 20, changed
+
+def test_comet_spawns_and_fades_embers():
+    scene = make_scene("comet", seed=1)
+    for t in range(1, 40):
+        scene.step(t)
+    assert scene.embers
+    assert all(e["life"] > 0 for e in scene.embers)
+    for t in range(40, 120):
+        scene.step(t)
+    assert all(e["age"] < e["life"] for e in scene.embers)
 
 
 def test_pacman_starts_visible_on_the_first_frame():
@@ -416,8 +429,8 @@ def test_comet_flame_is_one_continuous_plume_without_separate_tongues():
             hits = []
             for k in range(-120, 121):
                 w = k * 0.15
-                wx = scene.x + scene.TX * scene.TAIL * s + scene.PX * w
-                wy = scene.y + scene.TY * scene.TAIL * s + scene.PY * w
+                wx = scene.x + scene.TX * scene.tail_len * s + scene.PX * w
+                wy = scene.y + scene.TY * scene.tail_len * s + scene.PY * w
                 if math.hypot(wx - scene.x, wy - scene.y) <= scene.HEAD_R * 1.02:
                     hits.append(False)
                     continue

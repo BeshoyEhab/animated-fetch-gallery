@@ -1,11 +1,13 @@
-"""One big fiery comet with a logo in its head; it hovers while its flames flow."""
+"""One big fiery comet with a logo in its head; it flies while its flames flow."""
 
 from __future__ import annotations
 
 import math
+import random
 from typing import ClassVar
 
 from animated_fetch.canvas import Bitmap, Canvas
+from animated_fetch.color import lerp
 from animated_fetch.logos import resolve_logo
 from animated_fetch.scene import Scene
 
@@ -28,8 +30,10 @@ class CometScene(Scene):
     TAIL = 27.0
     HEAD_X, HEAD_Y = 22.0, 20.0
     PERIOD = 112
+    FLIGHT_PERIOD = 160
+    EMBER_LIFE = 18
 
-    # tail direction (up-right) and its perpendicular
+    # tail direction (up-right) and its perpendicular; refreshed by _flight
     TX, TY = 0.793, -0.608
     PX, PY = -0.608, -0.793
     TAIL_ANGLE = math.atan2(TY, TX)
@@ -37,15 +41,61 @@ class CometScene(Scene):
     def __init__(self, logo: str | Bitmap | None = "python", seed: int | None = None) -> None:
         self.logo = resolve_logo(logo)
         self.core = _backing(self.logo) if self.logo is not None else (255, 246, 210)
-        self.t = 0
-        self.x, self.y = self.HEAD_X, self.HEAD_Y
+        self.seed = 0 if seed is None else seed
+        self.rng = random.Random(self.seed)
+        self.embers: list[dict] = []
+        self.vx = self.vy = 0.0
+        self.tail_len = self.TAIL
+        self.reset()
 
     def reset(self) -> None:
         self.t = 0
-        self.x, self.y = self.HEAD_X, self.HEAD_Y
+        self.embers = []
+        self.rng = random.Random(self.seed)
+        self._flight(0)
+
+    def _flight(self, tick: int) -> None:
+        k = math.tau / self.FLIGHT_PERIOD
+        ang = tick * k
+        self.x = self.HEAD_X + 2.0 * math.sin(ang)
+        self.y = self.HEAD_Y + 1.0 * math.sin(2.0 * ang)
+        self.vx = 2.0 * k * math.cos(ang)
+        self.vy = 2.0 * k * math.cos(2.0 * ang)
+        speed = math.hypot(self.vx, self.vy)
+        if speed > 1e-9:
+            self.TX, self.TY = -self.vx / speed, -self.vy / speed
+        self.PX, self.PY = self.TY, -self.TX
+        self.TAIL_ANGLE = math.atan2(self.TY, self.TX)
+        limits = []
+        if self.TX > 1e-9:
+            limits.append((self.width - self.x) / self.TX)
+        elif self.TX < -1e-9:
+            limits.append(-self.x / self.TX)
+        if self.TY > 1e-9:
+            limits.append((self.height - self.y) / self.TY)
+        elif self.TY < -1e-9:
+            limits.append(-self.y / self.TY)
+        edge = min(limits) if limits else self.TAIL
+        self.tail_len = min(self.TAIL, max(0.0, edge - 1.0))
 
     def step(self, tick: int) -> None:
         self.t = tick
+        self._flight(tick)
+        if tick % 2 == 0:
+            s = self.rng.uniform(0.25, 0.95)
+            spread = self.rng.uniform(-1.0, 1.0) * self.HEAD_R * 0.5 * (1.0 - 0.6 * s)
+            ex = self.x + self.TX * self.tail_len * s + self.PX * spread
+            ey = self.y + self.TY * self.tail_len * s + self.PY * spread
+            drift = self.rng.uniform(0.18, 0.45)
+            side = self.rng.uniform(-0.22, 0.22)
+            self.embers.append(dict(x=ex, y=ey, vx=self.TX * drift + self.PX * side,
+                                    vy=self.TY * drift + self.PY * side, age=0,
+                                    life=self.rng.randint(12, self.EMBER_LIFE)))
+        for e in self.embers:
+            e["x"] += e["vx"]
+            e["y"] += e["vy"]
+            e["age"] += 1
+        self.embers = [e for e in self.embers if e["age"] < e["life"]]
 
     def _flame(self, cv: Canvas, ang: float, length: float, width: float, power: float,
                phase: float, colour, flutter: float = 1.0) -> None:
@@ -84,7 +134,7 @@ class CometScene(Scene):
             half = r * 0.95 * (1 - s) ** 1.25
             lat = math.sin(ang * 8 + k * 2.3) * half * 0.34
             centre = -0.11 * r * s * s + 0.08 * r * math.sin(math.pi * s) * math.sin(s * 7.5 - ang * 9)
-            dist = self.TAIL * s
+            dist = self.tail_len * s
             px = self.x + self.TX * dist + self.PX * (centre + lat)
             py = self.y + self.TY * dist + self.PY * (centre + lat)
             rad = max(0.35, min(1.5, half * 0.35))
@@ -93,22 +143,32 @@ class CometScene(Scene):
 
     def draw(self, cv: Canvas, tick: int) -> None:
         self.t = tick
+        self._flight(tick)
         ang = (tick % self.PERIOD) * math.tau / self.PERIOD
         r = self.HEAD_R
         cx, cy = self.x, self.y
+        for e in self.embers:                             # drifting embers cool and shrink
+            u = e["age"] / e["life"]
+            col = lerp((255, 232, 150), (150, 44, 16), u)
+            rad = max(0.25, 0.75 * (1.0 - 0.55 * u))
+            if u < 0.4:
+                cv.glow(e["x"], e["y"], 1.5, 1.5, (255, 130, 40), 0.3 * (1.0 - u / 0.4))
+            cv.ellipse(e["x"], e["y"], rad, rad, col)
+        pulse = 0.5 + 0.5 * math.sin(tick * 0.32)
         # warm glow: a tight halo plus a soft plume pushed back behind the head
         # (both plume glows sit on the tail axis and stay behind the head's front line)
-        cv.glow(cx + self.TX * r * 1.6, cy + self.TY * r * 1.6, r * 1.9, r * 1.9,
-                (255, 118, 28), 0.24 + 0.035 * math.sin(ang * 8))
-        cv.glow(cx + self.TX * self.TAIL * 0.5, cy + self.TY * self.TAIL * 0.5, r * 0.85, r * 0.85,
+        cv.glow(cx + self.TX * r * 1.6, cy + self.TY * r * 1.6, r * (1.85 + 0.15 * pulse),
+                r * (1.85 + 0.15 * pulse), (255, 118, 28), 0.24 + 0.06 * pulse)
+        cv.glow(cx + self.TX * self.tail_len * 0.5, cy + self.TY * self.tail_len * 0.5, r * 0.85, r * 0.85,
                 (255, 90, 24), 0.12)
-        cv.glow(cx, cy, r * 1.02, r * 1.02, (255, 140, 40), 0.22)
+        cv.glow(cx, cy, r * (1.02 + 0.06 * pulse), r * (1.02 + 0.06 * pulse),
+                (255, 160, 60), 0.18 + 0.08 * pulse)
         # one continuous flame plume: dark outer envelope with nested hotter cores
-        self._flame(cv, ang, self.TAIL, r * 1.0, 1.25, 0.0, (168, 34, 18), flutter=1.0)
-        self._flame(cv, ang, self.TAIL * 0.86, r * 0.78, 1.18, 1.3, (226, 70, 20), flutter=1.05)
-        self._flame(cv, ang, self.TAIL * 0.68, r * 0.54, 1.08, 2.4, (255, 132, 28), flutter=1.1)
-        self._flame(cv, ang, self.TAIL * 0.50, r * 0.34, 0.98, 3.2, (255, 202, 78), flutter=1.15)
-        self._flame(cv, ang, self.TAIL * 0.34, r * 0.18, 0.88, 4.1, (255, 240, 180), flutter=1.2)
+        self._flame(cv, ang, self.tail_len, r * 1.0, 1.25, 0.0, (168, 34, 18), flutter=1.0)
+        self._flame(cv, ang, self.tail_len * 0.86, r * 0.78, 1.18, 1.3, (226, 70, 20), flutter=1.05)
+        self._flame(cv, ang, self.tail_len * 0.68, r * 0.54, 1.08, 2.4, (255, 132, 28), flutter=1.1)
+        self._flame(cv, ang, self.tail_len * 0.50, r * 0.34, 0.98, 3.2, (255, 202, 78), flutter=1.15)
+        self._flame(cv, ang, self.tail_len * 0.34, r * 0.18, 0.88, 4.1, (255, 240, 180), flutter=1.2)
         self._streaks(cv, ang)
         # fireball rings (fixed position, gently breathing glow)
         cv.ellipse(cx, cy, r, r, (188, 42, 22))
