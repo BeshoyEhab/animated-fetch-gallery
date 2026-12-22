@@ -287,6 +287,7 @@ class AsteroidsScene(Scene):
                 if math.hypot(_wrap_delta(k["x"] - s["x"], W), _wrap_delta(k["y"] - s["y"], H)) < RADIUS[k["size"]] + 1.2:
                     if self.shield_ready:
                         self._break_shield(s["x"], s["y"])
+                        self._boom(k["x"], k["y"], 5 + 2 * k["size"])
                         self._split_rock(k, away_from=(s["x"], s["y"]))
                     else:
                         s["alive"], s["respawn"] = False, 22

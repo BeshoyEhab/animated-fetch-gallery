@@ -419,6 +419,32 @@ def test_pacman_scared_ghosts_flicker_before_they_are_eaten():
     assert seen == {"blue", "flicker"}
 
 
+def test_comet_plume_geometry_never_leaves_the_frame():
+    scene = make_scene("comet", seed=1)
+    for tick in range(scene.FLIGHT_PERIOD):
+        cv = Canvas(88, 68, scene.width, scene.height)
+        cv.glow = lambda *a, **k: None
+        pts: list[tuple[float, float]] = []
+        original = cv.poly
+
+        def record(points, fill, _orig=original, _pts=pts):
+            _pts.extend(points)
+            _orig(points, fill)
+
+        cv.poly = record
+        scene.draw(cv, tick)
+        assert pts and all(0 <= x <= scene.width and 0 <= y <= scene.height for x, y in pts), tick
+
+
+def test_comet_embers_stay_inside_the_frame():
+    for seed in (0, 1, 11):
+        scene = make_scene("comet", seed=seed)
+        for t in range(1, 320):
+            scene.step(t)
+            for e in scene.embers:
+                assert 0 <= e["x"] <= scene.width and 0 <= e["y"] <= scene.height, (seed, t, e)
+
+
 def test_comet_flame_is_one_continuous_plume_without_separate_tongues():
     scene = make_scene("comet", seed=1)
     for tick in (0, 17, 41, 73):
@@ -613,6 +639,57 @@ def test_asteroids_saucer_shot_hits_a_rock():
     scene._collide()
     assert not any(k["size"] == 3 for k in scene.rocks)
     assert scene.saucer_shots == []
+
+
+def test_asteroids_shield_break_booms_the_rock_like_a_shot():
+    for size in (1, 2):
+        scene = make_scene("asteroids", seed=2)
+        scene.saucer = None
+        scene.saucer_timer = 10**9
+        scene.saucer_shots = []
+        scene.rocks = [scene._rock(scene.ship["x"], scene.ship["y"], size)]
+        scene.bullets, scene.debris, scene.flashes = [], [], []
+        scene._collide()
+        assert scene.ship["alive"] is True and scene.shield_ready is False
+        assert any(not f.get("shield") for f in scene.flashes), size
+        assert scene.debris, size
+
+
+def test_asteroids_grace_protects_from_same_event_fragments_and_shots():
+    scene = make_scene("asteroids", seed=2)
+    scene.saucer = None
+    scene.saucer_timer = 10**9
+    scene.saucer_shots = []
+    scene.rocks = [scene._rock(scene.ship["x"], scene.ship["y"], 1)]
+    scene.bullets, scene.debris, scene.flashes = [], [], []
+    scene._collide()
+    assert scene.ship["alive"] and not scene.shield_ready and scene.grace > 0
+    scene.rocks = [scene._rock(scene.ship["x"], scene.ship["y"], 1)]
+    scene.saucer_shots = [dict(x=scene.ship["x"], y=scene.ship["y"], vx=0.0, vy=0.0, life=10)
+                          for _ in range(2)]
+    scene._collide()
+    assert scene.ship["alive"] and not scene.shield_ready and scene.grace > 0
+
+
+def test_richer_game_scenes_are_deterministic_with_and_without_a_seed():
+    for seed in (7, None):
+        opts = {} if seed is None else {"seed": seed}
+        pa, pb = make_scene("pacman", **opts), make_scene("pacman", **opts)
+        assert pa.fruit == pb.fruit
+        pa.reset()
+        pb.reset()
+        assert pa.fruit == pb.fruit
+        aa, ab = make_scene("asteroids", **opts), make_scene("asteroids", **opts)
+        for t in range(1, 180):
+            aa.step(t)
+            ab.step(t)
+        assert aa.saucer == ab.saucer
+        assert aa.rocks == ab.rocks
+        ca, cb = make_scene("comet", **opts), make_scene("comet", **opts)
+        for t in range(1, 80):
+            ca.step(t)
+            cb.step(t)
+        assert ca.embers == cb.embers
 
 
 def test_asteroids_saucer_shot_breaks_the_shield():
