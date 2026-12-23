@@ -90,6 +90,70 @@ def test_os_logo_spins_and_flips():
     assert max(widths) > 3 * min(widths) + 1
 
 
+def _os_frame(tick, *, os_name="arch", **options):
+    scene = make_scene(f"os-{os_name}", seed=1, **options)
+    cv = Canvas(80, 80, scene.width, scene.height)
+    scene.draw(cv, tick)
+    return scene, cv
+
+
+def _blue_logo_pixels(cv):
+    return [
+        (i, j, c)
+        for j, row in enumerate(cv.rows)
+        for i, c in enumerate(row)
+        if c and c[2] > c[0] + 30 and c[2] > 100 and c[1] > 60
+    ]
+
+
+def test_os_logo_has_cylindrical_shading_with_darker_edges():
+    _, cv = _os_frame(0)
+    pts = _blue_logo_pixels(cv)
+    assert pts
+    by_col = {}
+    for i, _, c in pts:
+        by_col.setdefault(i, []).append(sum(c) / 3)
+    xs = sorted(by_col)
+    assert len(xs) > 12
+    edges = [lum for x in (xs[0], xs[1], xs[-2], xs[-1]) for lum in by_col[x]]
+    inner = [lum for x in xs[3:-3] for lum in by_col[x]]
+    assert inner and max(inner) > max(edges) + 20
+    assert len({round(sum(c) / 3, 1) for _, _, c in pts}) >= 4
+
+
+def test_os_logo_sheen_moves_as_it_turns():
+    def brightest_fraction(tick):
+        _, cv = _os_frame(tick)
+        pts = _blue_logo_pixels(cv)
+        xs = [i for i, _, _ in pts]
+        by_col = {}
+        for i, _, c in pts:
+            by_col.setdefault(i, []).append(sum(c) / 3)
+        best = max(by_col, key=lambda x: sum(by_col[x]) / len(by_col[x]))
+        return (best - min(xs)) / max(1, max(xs) - min(xs))
+
+    # Similar face width, opposite sheen side: cos(a) is similar, sin(a) changes sign.
+    right = brightest_fraction(8)
+    left = brightest_fraction(44)
+    assert right - left > 0.2, (right, left)
+
+
+def test_plain_orb_gets_moving_cylindrical_shading():
+    _, a = _os_frame(0, logo="none")
+    _, b = _os_frame(10, logo="none")
+    pa, pb = _blue_logo_pixels(a), _blue_logo_pixels(b)
+    assert len({round(sum(c) / 3, 1) for _, _, c in pa}) >= 4
+    assert pa != pb
+
+
+def test_os_logo_shading_is_safe_at_small_sizes_and_edge_on_ticks():
+    scene = make_scene("os-arch", seed=1)
+    for tick in range(0, 52):
+        cv = Canvas(20, 20, scene.width, scene.height)
+        scene.draw(cv, tick)
+        assert any(c is not None for row in cv.rows for c in row)
+
+
 def test_pacman_ghosts_never_overlap_in_the_train():
     scene = make_scene("pacman")
     body_radius = scene.R * 0.95

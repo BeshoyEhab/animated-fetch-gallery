@@ -26,7 +26,7 @@ python -m pytest -q
 |---|---|
 | `mug-python` `mug-rust` `mug-javascript` `mug-typescript` `mug-go` | The framework mug wearing a language logo, with gently rocking, rippling coffee. Works with `-o view=top` (the logo becomes latte art that follows the liquid). |
 | `comet` | One big fiery comet flying a gentle loop, tail streaming behind, with a pulsing corona and drifting embers; sized so a logo fits in its head. |
-| `os-arch` `os-windows` `os-apple` | OS logos spinning like a coin, with a shadow. |
+| `os-arch` `os-windows` `os-apple` | OS logos spinning like a coin, with cylindrical shading, a moving glossy sheen and a shadow. |
 | `asteroids` | Autopilot ship with a recharging shield splits rocks, shoots down a firing flying saucer and starts new waves. |
 | `pacman` | Attract mode in a brick maze: eat dots with two ghosts behind you, grab the power pellet, chase the frightened ghosts down (200, 400), collect a bonus fruit (100) each loop, repeat. |
 
