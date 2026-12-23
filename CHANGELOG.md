@@ -8,6 +8,7 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) an
 ### Added
 - Golden frame snapshots, performance budgets, Ruff/mypy configs, pre-commit hooks, CI lint/type/build checks and an asciinema demo.
 - Richer game scenes: Pac-Man brick maze and alternating bonus fruit, Asteroids flying saucer and rechargeable shield, Comet flight with adaptive plume, pulsing corona and embers, plus refreshed previews.
+- Richer mug liquid: gently rocking, rippling coffee with moving highlights and top-view latte art that follows the liquid, plus a refreshed angled-view mug preview.
 
 ## [0.1.0] - 2026-12-19
 

@@ -24,7 +24,7 @@ python -m pytest -q
 
 | Scene | What it is |
 |---|---|
-| `mug-python` `mug-rust` `mug-javascript` `mug-typescript` `mug-go` | The framework mug wearing a language logo. Works with `-o view=top` (the logo becomes latte art). |
+| `mug-python` `mug-rust` `mug-javascript` `mug-typescript` `mug-go` | The framework mug wearing a language logo, with gently rocking, rippling coffee. Works with `-o view=top` (the logo becomes latte art that follows the liquid). |
 | `comet` | One big fiery comet flying a gentle loop, tail streaming behind, with a pulsing corona and drifting embers; sized so a logo fits in its head. |
 | `os-arch` `os-windows` `os-apple` | OS logos spinning like a coin, with a shadow. |
 | `asteroids` | Autopilot ship with a recharging shield splits rocks, shoots down a firing flying saucer and starts new waves. |
