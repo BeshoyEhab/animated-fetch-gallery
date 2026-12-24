@@ -138,12 +138,21 @@ def test_os_logo_sheen_moves_as_it_turns():
     assert right - left > 0.2, (right, left)
 
 
+def _brightest_fraction(pts):
+    by_col = {}
+    for i, _, c in pts:
+        by_col.setdefault(i, []).append(sum(c) / 3)
+    xs = sorted(by_col)
+    best = max(xs, key=lambda x: sum(by_col[x]) / len(by_col[x]))
+    return (best - xs[0]) / max(1, xs[-1] - xs[0])
+
+
 def test_plain_orb_gets_moving_cylindrical_shading():
-    _, a = _os_frame(0, logo="none")
-    _, b = _os_frame(10, logo="none")
-    pa, pb = _blue_logo_pixels(a), _blue_logo_pixels(b)
-    assert len({round(sum(c) / 3, 1) for _, _, c in pa}) >= 4
-    assert pa != pb
+    _, right = _os_frame(18, logo="none")
+    _, left = _os_frame(34, logo="none")
+    pr, pl = _blue_logo_pixels(right), _blue_logo_pixels(left)
+    assert len({round(sum(c) / 3, 1) for _, _, c in pr}) >= 4
+    assert _brightest_fraction(pr) - _brightest_fraction(pl) > 0.08
 
 
 def test_os_logo_shading_is_safe_at_small_sizes_and_edge_on_ticks():
@@ -152,6 +161,29 @@ def test_os_logo_shading_is_safe_at_small_sizes_and_edge_on_ticks():
         cv = Canvas(20, 20, scene.width, scene.height)
         scene.draw(cv, tick)
         assert any(c is not None for row in cv.rows for c in row)
+
+    face = Canvas(20, 20, scene.width, scene.height)
+    scene.draw(face, 0)
+    face_blue = [
+        (i, j, c) for j, row in enumerate(face.rows) for i, c in enumerate(row)
+        if c and c[2] > c[1] > c[0] and c[2] - c[0] > 5
+    ]
+    assert face_blue
+    lums = [sum(c) / 3 for _, _, c in face_blue]
+    assert max(lums) - min(lums) >= 20
+
+    face_on = Canvas(80, 80, scene.width, scene.height)
+    scene.draw(face_on, 0)
+    face_max = max(sum(c) / 3 for _, _, c in _blue_logo_pixels(face_on))
+    for tick in (13, 39):
+        edge_on = Canvas(80, 80, scene.width, scene.height)
+        scene.draw(edge_on, tick)
+        edge_blue = [
+            (i, j, c) for j, row in enumerate(edge_on.rows) for i, c in enumerate(row)
+            if c and c[2] > c[1] > c[0] and c[2] - c[0] > 5
+        ]
+        assert edge_blue
+        assert max(sum(c) / 3 for _, _, c in edge_blue) < face_max - 20
 
 
 def test_pacman_ghosts_never_overlap_in_the_train():
