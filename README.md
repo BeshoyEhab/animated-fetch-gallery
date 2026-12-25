@@ -1,5 +1,8 @@
 # animated-fetch-gallery
 
+[![CI](https://github.com/BeshoyEhab/animated-fetch-gallery/actions/workflows/ci.yml/badge.svg)](https://github.com/BeshoyEhab/animated-fetch-gallery/actions/workflows/ci.yml)
+[![PyPI version](https://img.shields.io/pypi/v/animated-fetch-gallery?color=blue&logo=pypi&logoColor=white)](https://pypi.org/project/animated-fetch-gallery/)
+
 More animations for [animated-fetch](https://github.com/BeshoyEhab/animated-fetch). Install both and the scenes appear automatically.
 
 ## Install
@@ -9,6 +12,12 @@ pip install animated-fetch-gallery
 animated-fetch --list
 animated-fetch --art comet -o logo=rust
 animated-fetch --art pacman
+```
+
+This installs `animated-fetch` too if you don't have it yet. If you installed `animated-fetch` with pipx, add the gallery to it:
+
+```bash
+pipx inject animated-fetch animated-fetch-gallery
 ```
 
 ## Demo
@@ -32,7 +41,7 @@ python -m pytest -q
 
 | comet | asteroids | pacman | os-arch | mug-rust |
 |---|---|---|---|---|
-| ![](previews/comet.gif) | ![](previews/asteroids.gif) | ![](previews/pacman.gif) | ![](previews/os-arch.gif) | ![](previews/mug-rust.gif) |
+| ![](https://raw.githubusercontent.com/BeshoyEhab/animated-fetch-gallery/main/previews/comet.gif) | ![](https://raw.githubusercontent.com/BeshoyEhab/animated-fetch-gallery/main/previews/asteroids.gif) | ![](https://raw.githubusercontent.com/BeshoyEhab/animated-fetch-gallery/main/previews/pacman.gif) | ![](https://raw.githubusercontent.com/BeshoyEhab/animated-fetch-gallery/main/previews/os-arch.gif) | ![](https://raw.githubusercontent.com/BeshoyEhab/animated-fetch-gallery/main/previews/mug-rust.gif) |
 
 Any logo also works on the base mug: `animated-fetch --art mug -o logo=arch`.
 Every scene accepts `-o logo=<name>` or `-o logo=none`: mugs, the comet and the water tank place it on the artwork, the OS scene spins it (or a plain glowing orb for `none`), and Pac-Man/Asteroids show a dim emblem behind the action.

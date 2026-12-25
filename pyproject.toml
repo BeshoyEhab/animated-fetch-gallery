@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "animated-fetch-gallery"
-version = "0.1.0"
+version = "0.2.0"
 description = "Mugs with language logos, spinning OS logos, Asteroids and Pac-Man for animated-fetch"
 readme = "README.md"
 license = "MIT"
@@ -25,7 +25,7 @@ classifiers = [
     "Topic :: Terminals",
     "Topic :: Utilities",
 ]
-dependencies = ["animated-fetch>=0.1"]
+dependencies = ["animated-fetch>=0.2,<0.3"]
 
 [project.urls]
 Homepage = "https://github.com/BeshoyEhab/animated-fetch-gallery"

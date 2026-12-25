@@ -21,4 +21,8 @@ The test suite runs from source without installing the gallery (see `tests/conft
 - Include a preview GIF for new visual scenes and refresh affected previews when drawing changes.
 - Update `CHANGELOG.md` for user-visible additions and fixes.
 
+## Releases
+
+Maintainers: see [RELEASING.md](RELEASING.md).
+
 By contributing, you agree your work is licensed under the MIT License.
