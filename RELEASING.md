@@ -6,6 +6,8 @@ Nothing is published from ordinary pushes or pull requests.
 
 ## One-time setup
 
+Done for this repository on 2026-12-25. You only need it again if the repository, workflow file or environment is renamed.
+
 You need maintainer access to the GitHub repository and to the PyPI account that owns `dotman-git`.
 
 On PyPI, add a pending trusted publisher for the project `animated-fetch-gallery`:
@@ -17,6 +19,7 @@ On PyPI, add a pending trusted publisher for the project `animated-fetch-gallery
 - Environment name: `pypi`
 
 The publisher used by `dotman-git` belongs to `BeshoyEhab/dot-man` and cannot be reused; each package needs its own.
+Every field must match exactly: `publish.yaml` instead of `publish.yml` made the first 0.2.0 upload fail.
 A pending publisher becomes active after the first successful upload.
 
 On GitHub, open Settings > Environments, create `pypi`, and allow deployments only from tags matching `v*`.
@@ -28,7 +31,8 @@ On GitHub, open Settings > Environments, create `pypi`, and allow deployments on
    - `pyproject.toml`
    - `fetch_gallery/__init__.py`
    - `CHANGELOG.md`, as `## [<version>] - <date>`
-3. Check it:
+3. Update the version written in the tests in `tests/test_packaging.py`.
+4. Check it:
 
    ```bash
    python scripts/check_release.py v<version>
@@ -37,7 +41,7 @@ On GitHub, open Settings > Environments, create `pypi`, and allow deployments on
    python -m pytest -q
    ```
 
-4. Commit, push `main`, and wait for CI to pass.
+5. Commit, push `main`, and wait for CI to pass.
 
 When moving to a new core series, change these together: the `animated-fetch>=0.x,<0.y` range in `pyproject.toml`
 and the core `ref:` in `.github/workflows/publish.yml`.
@@ -72,6 +76,7 @@ Then check that the badges and preview images show on the PyPI page.
 ## If something fails
 
 - **The verify job failed:** nothing was uploaded. Fix it, bump the version, and push a new tag.
-- **The publish job failed on trust or OIDC:** compare the PyPI publisher fields with the list above, then rerun the failed job.
+- **The publish job failed with `invalid-publisher`:** nothing was uploaded. Compare the PyPI publisher fields with the list
+  above, fix them on PyPI, then run `gh run rerun <run-id> --failed`. The tag can stay.
 - **Only the GitHub Release job failed:** rerun the failed job, or create the release by hand.
 - **A published version has a bug:** release a new version. Never move or reuse a tag or version once PyPI has accepted files for it.
